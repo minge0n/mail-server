@@ -1,0 +1,85 @@
+# Development override — use with:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_PASSWORD: devpassword
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  smtp-inbound:
+    build:
+      context: .
+      dockerfile: services/smtp-inbound/Dockerfile
+      target: dev
+    volumes:
+      - ./services/smtp-inbound/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword
+
+  smtp-outbound:
+    build:
+      context: .
+      dockerfile: services/smtp-outbound/Dockerfile
+      target: dev
+    volumes:
+      - ./services/smtp-outbound/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword
+
+  imap:
+    build:
+      context: .
+      dockerfile: services/imap/Dockerfile
+      target: dev
+    volumes:
+      - ./services/imap/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword
+
+  auth:
+    build:
+      context: .
+      dockerfile: services/auth/Dockerfile
+      target: dev
+    volumes:
+      - ./services/auth/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword
+
+  filter:
+    build:
+      context: .
+      dockerfile: services/filter/Dockerfile
+      target: dev
+    volumes:
+      - ./services/filter/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword
+
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+      target: dev
+    volumes:
+      - ./services/api/src:/app/src:ro
+      - ./libs/mail-common/src:/app/libs/mail-common/src:ro
+    environment:
+      MAIL_LOG_LEVEL: debug
+      POSTGRES_PASSWORD: devpassword

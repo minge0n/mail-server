@@ -1,0 +1,18 @@
+[project]
+name = "mail-imap"
+version = "0.1.0"
+description = "IMAP server (port 993) for mail-server"
+requires-python = ">=3.12"
+dependencies = [
+    "mail-common",
+]
+
+[tool.uv.sources]
+mail-common = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/imap_server"]

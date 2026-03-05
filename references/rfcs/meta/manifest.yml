@@ -1,0 +1,237 @@
+# Curated RFC index for this repository.
+# Paths are relative to the repo root.
+
+rfc_base_url: "https://www.rfc-editor.org/rfc/"
+
+rfcs:
+  - number: 5321
+    title: "Simple Mail Transfer Protocol"
+    topics: [smtp, transport]
+    path: "references/rfcs/txt/rfc5321.txt"
+  - number: 5322
+    title: "Internet Message Format"
+    topics: [message-format, headers]
+    path: "references/rfcs/txt/rfc5322.txt"
+  - number: 3207
+    title: "SMTP Service Extension for Secure SMTP over Transport Layer Security"
+    topics: [smtp, starttls, tls]
+    path: "references/rfcs/txt/rfc3207.txt"
+  - number: 4954
+    title: "SMTP Service Extension for Authentication"
+    topics: [smtp, auth, sasl]
+    path: "references/rfcs/txt/rfc4954.txt"
+  - number: 6409
+    title: "Message Submission for Mail"
+    topics: [smtp, submission]
+    path: "references/rfcs/txt/rfc6409.txt"
+  - number: 2033
+    title: "Local Mail Transfer Protocol"
+    topics: [lmtp, smtp, transport]
+    path: "references/rfcs/txt/rfc2033.txt"
+  - number: 6531
+    title: "SMTP Extension for Internationalized Email"
+    topics: [smtp, smtputf8, internationalization]
+    path: "references/rfcs/txt/rfc6531.txt"
+  - number: 6530
+    title: "Overview and Framework for Internationalized Email"
+    topics: [eai, internationalization]
+    path: "references/rfcs/txt/rfc6530.txt"
+  - number: 6532
+    title: "Internationalized Email Headers"
+    topics: [eai, headers, internationalization]
+    path: "references/rfcs/txt/rfc6532.txt"
+  - number: 6533
+    title: "Internationalized Delivery Status and Disposition Notifications"
+    topics: [eai, dsn, internationalization]
+    path: "references/rfcs/txt/rfc6533.txt"
+
+  - number: 5890
+    title: "Internationalized Domain Names in Applications (IDNA): Definitions and Document Framework"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5890.txt"
+  - number: 5891
+    title: "Internationalized Domain Names in Applications (IDNA): Protocol"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5891.txt"
+  - number: 5892
+    title: "The Unicode Code Points and Internationalized Domain Names in Applications (IDNA)"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5892.txt"
+  - number: 5893
+    title: "Right-to-Left Scripts for Internationalized Domain Names in Applications (IDNA)"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5893.txt"
+  - number: 5894
+    title: "Internationalized Domain Names in Applications (IDNA): Background, Explanation, and Rationale"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5894.txt"
+  - number: 5895
+    title: "Mapping Characters for Internationalized Domain Names in Applications (IDNA) 2008"
+    topics: [idna, internationalization]
+    path: "references/rfcs/txt/rfc5895.txt"
+
+  - number: 2920
+    title: "SMTP Service Extension for Command Pipelining"
+    topics: [smtp, performance]
+    path: "references/rfcs/txt/rfc2920.txt"
+  - number: 1870
+    title: "SMTP Service Extension for Message Size Declaration"
+    topics: [smtp, size]
+    path: "references/rfcs/txt/rfc1870.txt"
+  - number: 1652
+    title: "SMTP Service Extension for 8bit-MIMEtransport"
+    topics: [smtp, mime]
+    path: "references/rfcs/txt/rfc1652.txt"
+
+  - number: 4422
+    title: "Simple Authentication and Security Layer (SASL)"
+    topics: [sasl, auth]
+    path: "references/rfcs/txt/rfc4422.txt"
+  - number: 4616
+    title: "The PLAIN Simple Authentication and Security Layer (SASL) Mechanism"
+    topics: [sasl, auth]
+    path: "references/rfcs/txt/rfc4616.txt"
+
+  - number: 9051
+    title: "IMAP4rev2"
+    topics: [imap]
+    path: "references/rfcs/txt/rfc9051.txt"
+  - number: 3501
+    title: "INTERNET MESSAGE ACCESS PROTOCOL - VERSION 4rev1"
+    topics: [imap]
+    path: "references/rfcs/txt/rfc3501.txt"
+  - number: 2177
+    title: "IMAP4 IDLE command"
+    topics: [imap, idle]
+    path: "references/rfcs/txt/rfc2177.txt"
+  - number: 2087
+    title: "IMAP4 QUOTA extension"
+    topics: [imap, extensions, quota]
+    path: "references/rfcs/txt/rfc2087.txt"
+  - number: 4315
+    title: "Internet Message Access Protocol (IMAP) - UIDPLUS extension"
+    topics: [imap, uidplus]
+    path: "references/rfcs/txt/rfc4315.txt"
+  - number: 7162
+    title: "IMAP Extensions: Quick Flag Changes Resynchronization (QRESYNC) and CONDSTORE"
+    topics: [imap, condstore, qresync]
+    path: "references/rfcs/txt/rfc7162.txt"
+  - number: 6851
+    title: "IMAP MOVE Extension"
+    topics: [imap, extensions]
+    path: "references/rfcs/txt/rfc6851.txt"
+  - number: 6154
+    title: "IMAP LIST Extension for Special-Use Mailboxes"
+    topics: [imap, extensions]
+    path: "references/rfcs/txt/rfc6154.txt"
+  - number: 9208
+    title: "IMAP QUOTA Extension"
+    topics: [imap, extensions, quota]
+    path: "references/rfcs/txt/rfc9208.txt"
+  - number: 2971
+    title: "IMAP4 ID extension"
+    topics: [imap, extensions]
+    path: "references/rfcs/txt/rfc2971.txt"
+  - number: 5256
+    title: "IMAP SORT and THREAD Extensions"
+    topics: [imap, extensions]
+    path: "references/rfcs/txt/rfc5256.txt"
+  - number: 6855
+    title: "IMAP Support for UTF-8"
+    topics: [imap, internationalization]
+    path: "references/rfcs/txt/rfc6855.txt"
+
+  - number: 1939
+    title: "Post Office Protocol - Version 3"
+    topics: [pop3]
+    path: "references/rfcs/txt/rfc1939.txt"
+  - number: 2595
+    title: "Using TLS with IMAP, POP3 and ACAP"
+    topics: [imap, pop3, tls]
+    path: "references/rfcs/txt/rfc2595.txt"
+
+  - number: 2045
+    title: "MIME Part One: Format of Internet Message Bodies"
+    topics: [mime]
+    path: "references/rfcs/txt/rfc2045.txt"
+  - number: 2046
+    title: "MIME Part Two: Media Types"
+    topics: [mime]
+    path: "references/rfcs/txt/rfc2046.txt"
+  - number: 2047
+    title: "MIME Part Three: Message Header Extensions for Non-ASCII Text"
+    topics: [mime, headers]
+    path: "references/rfcs/txt/rfc2047.txt"
+  - number: 2048
+    title: "MIME Part Four: Registration Procedures"
+    topics: [mime]
+    path: "references/rfcs/txt/rfc2048.txt"
+  - number: 2049
+    title: "MIME Part Five: Conformance Criteria and Examples"
+    topics: [mime]
+    path: "references/rfcs/txt/rfc2049.txt"
+
+  - number: 7208
+    title: "Sender Policy Framework (SPF) for Authorizing Use of Domains in Email"
+    topics: [spf, auth]
+    path: "references/rfcs/txt/rfc7208.txt"
+  - number: 6376
+    title: "DomainKeys Identified Mail (DKIM) Signatures"
+    topics: [dkim, auth]
+    path: "references/rfcs/txt/rfc6376.txt"
+  - number: 7489
+    title: "Domain-based Message Authentication, Reporting, and Conformance (DMARC)"
+    topics: [dmarc, auth]
+    path: "references/rfcs/txt/rfc7489.txt"
+
+  - number: 8617
+    title: "The Authenticated Received Chain (ARC) Protocol"
+    topics: [arc, auth]
+    path: "references/rfcs/txt/rfc8617.txt"
+  - number: 8461
+    title: "SMTP MTA Strict Transport Security (MTA-STS)"
+    topics: [mta-sts, tls]
+    path: "references/rfcs/txt/rfc8461.txt"
+  - number: 8460
+    title: "SMTP TLS Reporting"
+    topics: [tlsrpt, tls]
+    path: "references/rfcs/txt/rfc8460.txt"
+  - number: 7672
+    title: "SMTP Security via Opportunistic DNS-Based Authentication of Named Entities (DANE) Transport Layer Security (TLS)"
+    topics: [dane, tls, smtp]
+    path: "references/rfcs/txt/rfc7672.txt"
+  - number: 8314
+    title: "Cleartext Considered Obsolete: Use of TLS for Email Submission and Access"
+    topics: [tls, submission, imap, pop3]
+    path: "references/rfcs/txt/rfc8314.txt"
+  - number: 7817
+    title: "Updated Transport Layer Security (TLS) Server Identity Check Procedure for TLS"
+    topics: [tls]
+    path: "references/rfcs/txt/rfc7817.txt"
+  - number: 6125
+    title: "Representation and Verification of Domain-Based Application Service Identity within TLS"
+    topics: [tls]
+    path: "references/rfcs/txt/rfc6125.txt"
+
+  - number: 8555
+    title: "Automatic Certificate Management Environment (ACME)"
+    topics: [acme, tls, certificates]
+    path: "references/rfcs/txt/rfc8555.txt"
+
+  - number: 3461
+    title: "Simple Mail Transfer Protocol (SMTP) Service Extension for Delivery Status Notifications (DSNs)"
+    topics: [dsn, smtp, bounce]
+    path: "references/rfcs/txt/rfc3461.txt"
+  - number: 3463
+    title: "Enhanced Mail System Status Codes"
+    topics: [dsn, status-codes]
+    path: "references/rfcs/txt/rfc3463.txt"
+  - number: 3464
+    title: "An Extensible Message Format for Delivery Status Notifications"
+    topics: [dsn, bounce]
+    path: "references/rfcs/txt/rfc3464.txt"
+
+  - number: 8601
+    title: "The Authentication-Results Header Field"
+    topics: [auth-results, headers]
+    path: "references/rfcs/txt/rfc8601.txt"

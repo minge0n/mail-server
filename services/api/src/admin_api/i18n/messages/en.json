@@ -1,0 +1,61 @@
+{
+  "USER_NOT_FOUND": "User not found",
+  "USER_ALREADY_EXISTS": "User already exists",
+  "USERNAME_TAKEN": "Username is already taken",
+  "EMAIL_ALREADY_REGISTERED": "Email address is already registered",
+  "USER_DEACTIVATED": "User account has been deactivated",
+  "USER_SUSPENDED": "User account is suspended",
+
+  "DOMAIN_NOT_FOUND": "Domain not found",
+  "DOMAIN_ALREADY_EXISTS": "Domain is already registered",
+  "DOMAIN_HAS_ACTIVE_MAILBOXES": "Cannot delete domain with active mailboxes",
+  "DOMAIN_NOT_MANAGED": "'{domain}' is not a managed domain",
+
+  "MAILBOX_NOT_FOUND": "Mailbox not found",
+  "MAILBOX_INACTIVE": "Mailbox is inactive",
+  "MAILBOX_QUOTA_EXCEEDED": "Mailbox quota exceeded",
+  "MAILBOX_ADDRESS_EXISTS": "Mailbox address already exists",
+
+  "ALIAS_NOT_FOUND": "Alias not found",
+  "ALIAS_ALREADY_EXISTS": "Alias address already exists",
+  "ALIAS_LIMIT_REACHED": "Alias limit reached ({limit})",
+  "ALIAS_RESERVED_ADDRESS": "'{local_part}' is a reserved address and cannot be used as an alias",
+
+  "INVALID_INPUT": "Invalid input",
+  "INVALID_EMAIL_FORMAT": "Invalid email address format",
+  "INVALID_ADDRESS_FORMAT": "Invalid address format",
+
+  "ADDRESS_NOT_RESOLVED": "Address could not be resolved",
+
+  "AUTH_FAILED": "Authentication failed",
+  "AUTH_MISSING_TOKEN": "Missing or invalid Authorization header",
+  "AUTH_TOKEN_EXPIRED": "Token has expired",
+  "AUTH_TOKEN_INVALID": "Invalid token: {detail}",
+  "AUTH_INSUFFICIENT_ROLE": "Dashboard access requires an admin-level role",
+
+  "RBAC_PERMISSION_DENIED": "Permission denied",
+  "RBAC_DELEGATION_EXISTS": "User already has delegated access to this mailbox",
+  "RBAC_INVALID_PERMISSIONS": "Invalid permissions: {permissions}",
+
+  "QUEUE_MESSAGE_NOT_FOUND": "Queue message not found",
+  "QUEUE_CANNOT_RETRY": "Cannot retry message in '{status}' status",
+
+  "CONFIG_NOT_FOUND": "Setting not found: {namespace}/{key}",
+
+  "PASSWORD_TOO_SHORT": "Password must be at least 8 characters",
+  "PASSWORD_RESET_SUCCESS": "Password has been reset",
+
+  "APIKEY_NOT_FOUND": "API key not found",
+  "APIKEY_REVOKED": "API key has been revoked",
+
+  "DNS_VERIFICATION_COMPLETE": "DNS verification complete for {domain}",
+
+  "CATCH_ALL_SET": "Catch-all mailbox set for {domain}",
+  "CATCH_ALL_REMOVED": "Catch-all removed for {domain}",
+  "CATCH_ALL_WRONG_DOMAIN": "Catch-all mailbox must belong to this domain",
+
+  "CSRF_MISMATCH": "CSRF token missing or mismatch",
+
+  "INTERNAL_ERROR": "Internal server error",
+  "SERVICE_UNAVAILABLE": "Service temporarily unavailable"
+}

@@ -1,0 +1,284 @@
+# =============================================================================
+# config.seed.yaml — Initial Seed Data for mail-server
+# =============================================================================
+# This file is used ONLY when the database is empty on first boot.
+# All runtime configuration is managed via the Admin Dashboard and stored
+# in the PostgreSQL server_config table.
+#
+# Parsed by config.py's seed_config() → INSERT into ServerConfig table.
+# After seeding, this file is never read again.
+# =============================================================================
+
+# --- Server Settings ---
+server:
+  # Operating mode: "inbound" | "outbound" | "both"
+  mode: both
+
+  # Public hostname (also set via MAIL_HOSTNAME env var for infrastructure).
+  hostname: mail.example.com
+
+  # Maximum message size in bytes (25 MiB).
+  max_message_size: 26214400
+
+  # Maximum recipients per message.
+  max_recipients: 100
+
+  # Logging level: debug | info | warning | error
+  log_level: info
+
+# --- Filter Settings ---
+filter:
+  # Messages scoring at or above this threshold are marked as spam.
+  spam_threshold: 5.0
+
+  # Messages scoring at or above this threshold (but below spam_threshold)
+  # are quarantined for review.
+  quarantine_threshold: 3.0
+
+  # Per-filter weight multipliers (higher = more influence on final score).
+  weights:
+    spf: 1.0
+    dkim: 1.0
+    dmarc: 1.0
+    rbl: 1.0
+    header: 1.0
+
+  # Enabled filters (order determines pipeline execution order).
+  enabled_filters:
+    - spf
+    - dkim
+    - dmarc
+    - rbl
+    - header_analysis
+
+# --- Auth Settings ---
+auth:
+  # Enable local (username + password) authentication.
+  local_enabled: true
+
+  # OIDC providers list. Configure via the Admin Dashboard after first boot.
+  # Environment variables or this seed file can set initial providers.
+  oidc_providers: []
+
+  # JWT access token lifetime in seconds (15 minutes).
+  access_token_lifetime: 900
+
+  # JWT refresh token lifetime in seconds (7 days).
+  refresh_token_lifetime: 604800
+
+# --- RBAC Seed Data ---
+# Built-in roles and policies. All marked is_system=true (cannot be deleted
+# or modified via the dashboard). Custom roles/policies can be created
+# alongside these.
+rbac:
+  policies:
+    # ── Administration Policies ──
+
+    - name: FullAccess
+      description: "Full system access — grants all actions on all resources"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowAll
+            effect: allow
+            actions: ["*"]
+            resources: ["*"]
+
+    - name: UserManagement
+      description: "Full user CRUD operations"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowUserAll
+            effect: allow
+            actions: ["users:*"]
+            resources: ["user:*"]
+
+    - name: DomainManagement
+      description: "Full domain management"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowDomainAll
+            effect: allow
+            actions: ["domains:*"]
+            resources: ["domain:*"]
+
+    - name: AliasManagement
+      description: "Full alias management"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowAliasAll
+            effect: allow
+            actions: ["aliases:*"]
+            resources: ["alias:*"]
+
+    - name: ConfigReadOnly
+      description: "Read-only configuration access"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowConfigRead
+            effect: allow
+            actions: ["config:read"]
+            resources: ["config:*"]
+
+    - name: ConfigManagement
+      description: "Configuration read and update"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowConfigManage
+            effect: allow
+            actions: ["config:read", "config:update"]
+            resources: ["config:*"]
+
+    - name: QueueOperations
+      description: "Full outbound queue management"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowQueueAll
+            effect: allow
+            actions: ["queue:*"]
+            resources: ["queue:*"]
+
+    - name: FilterManagement
+      description: "Full spam filter management"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowFilterAll
+            effect: allow
+            actions: ["filters:*"]
+            resources: ["filter:*"]
+
+    - name: RBACManagement
+      description: "Full RBAC role and policy management"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowRBACAll
+            effect: allow
+            actions: ["roles:*", "policies:*"]
+            resources: ["role:*", "policy:*"]
+
+    - name: SystemView
+      description: "System health and metrics view"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowSystemView
+            effect: allow
+            actions: ["system:health", "system:metrics"]
+            resources: ["system:*"]
+
+    - name: ReadOnly
+      description: "Global read-only access including mail read and mailbox list"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowGlobalRead
+            effect: allow
+            actions:
+              - "users:read"
+              - "users:list"
+              - "domains:read"
+              - "domains:list"
+              - "aliases:read"
+              - "aliases:list"
+              - "config:read"
+              - "queue:read"
+              - "filters:read"
+              - "system:health"
+              - "mailbox:list"
+              - "mail:read"
+            resources: ["*"]
+
+    # ── Mail & Mailbox Policies ──
+
+    - name: MailboxOwnerFull
+      description: "Full access to own personal mailboxes (resolved dynamically)"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowOwnMailboxAccess
+            effect: allow
+            actions: ["mail:read", "mail:send", "mail:manage"]
+            resources: ["mailbox:${own_mailboxes}"]
+
+    - name: ApiKeySelfManage
+      description: "Self-service API key management (scoped to own keys)"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowSelfApiKeys
+            effect: allow
+            actions: ["apikey:create", "apikey:revoke", "apikey:list"]
+            resources: ["apikey:${user.id}:*"]
+
+    - name: MailboxAdminFull
+      description: "Full mailbox administration (create, delete, update, list)"
+      is_system: true
+      document:
+        version: "2024-01-01"
+        statements:
+          - sid: AllowMailboxAdmin
+            effect: allow
+            actions: ["mailbox:create", "mailbox:delete", "mailbox:update", "mailbox:list"]
+            resources: ["mailbox:*"]
+
+  # ── Built-in Roles ──
+
+  roles:
+    - name: super_admin
+      description: "Full system administrator"
+      is_system: true
+      policies:
+        - FullAccess
+
+    - name: domain_admin
+      description: "Domain-scoped administrator (requires scope.domains)"
+      is_system: true
+      policies:
+        - UserManagement
+        - DomainManagement
+        - AliasManagement
+        - MailboxAdminFull
+        - SystemView
+
+    - name: operator
+      description: "System operator — config, queue, filter, and read-only mail access"
+      is_system: true
+      policies:
+        - ConfigManagement
+        - QueueOperations
+        - FilterManagement
+        - SystemView
+
+    - name: auditor
+      description: "Read-only auditor with global read access including mail"
+      is_system: true
+      policies:
+        - ReadOnly
+
+    - name: mailbox_user
+      description: "Standard mail user — auto-assigned to all users on creation"
+      is_system: true
+      policies:
+        - MailboxOwnerFull
+        - ApiKeySelfManage
