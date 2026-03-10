@@ -55,11 +55,27 @@ export function useQueueMessages(params: QueueMessagesParams = {}) {
   return useQuery<PaginatedQueueMessages>({
     queryKey: ["queue", "messages", params],
     queryFn: async () => {
-      const { data } = await client.get<PaginatedQueueMessages>(
-        "/api/queue/messages",
-        { params },
-      );
-      return data;
+      const { data } = await client.get("/api/queue/messages", { params });
+
+      if (Array.isArray(data)) {
+        const items = data as QueueMessage[];
+        return {
+          items,
+          total: items.length,
+          page: params.page ?? 1,
+          page_size: params.page_size ?? 20,
+          total_pages: 1,
+        };
+      }
+
+      const raw = data as Record<string, unknown>;
+      return {
+        items: (raw.items ?? []) as QueueMessage[],
+        total: (raw.total ?? 0) as number,
+        page: (raw.page ?? 1) as number,
+        page_size: (raw.page_size ?? 20) as number,
+        total_pages: (raw.total_pages ?? 1) as number,
+      };
     },
     refetchInterval: 15_000,
   });

@@ -37,7 +37,9 @@ class OutboundMessage(Base):
     sender: Mapped[str] = mapped_column(String(255), nullable=False)
     recipient: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[OutboundStatus] = mapped_column(
-        Enum(OutboundStatus, name="outbound_status"),
+        Enum(
+            OutboundStatus, name="outbound_status", values_callable=lambda e: [x.value for x in e]
+        ),
         default=OutboundStatus.PENDING,
         nullable=False,
     )

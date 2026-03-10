@@ -1,19 +1,20 @@
 import {
-  Box,
-  Heading,
-  SimpleGrid,
-  Stat,
-  StatLabel,
-  StatNumber,
-  StatHelpText,
-  Badge,
-  Spinner,
-  Center,
   Alert,
   AlertIcon,
+  Badge,
+  Box,
+  Center,
+  Heading,
+  SimpleGrid,
+  Spinner,
+  Stat,
+  StatHelpText,
+  StatLabel,
+  StatNumber,
 } from "@chakra-ui/react";
 import { useTranslation } from "react-i18next";
 import { useHealthDetail } from "@/api/hooks/useHealth";
+import { semanticTokens } from "@/styles/themes.css";
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -53,11 +54,11 @@ export default function Dashboard() {
           <Box
             key={svc.name}
             p={5}
-            bg="white"
+            bg={semanticTokens.color.bg.surface}
             borderRadius="lg"
             boxShadow="sm"
             borderWidth="1px"
-            borderColor="gray.200"
+            borderColor={semanticTokens.color.border.subtle}
           >
             <Stat>
               <StatLabel fontSize="md" fontWeight="semibold">
@@ -71,9 +72,7 @@ export default function Dashboard() {
                   py={1}
                   borderRadius="md"
                 >
-                  {svc.status === "up"
-                    ? t("dashboard.healthy")
-                    : t("dashboard.unhealthy")}
+                  {svc.status === "up" ? t("dashboard.healthy") : t("dashboard.unhealthy")}
                 </Badge>
               </StatNumber>
               {svc.latency_ms !== undefined && (

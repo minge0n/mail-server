@@ -1,50 +1,51 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Spinner,
-  Center,
   Alert,
   AlertIcon,
-  HStack,
-  VStack,
-  Text,
-  Input,
-  Textarea,
+  Badge,
+  Box,
+  Button,
+  Center,
+  Code,
+  Divider,
   FormControl,
   FormLabel,
-  Select,
-  useToast,
-  useDisclosure,
+  Heading,
+  HStack,
+  Input,
   Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
   ModalBody,
+  ModalContent,
   ModalFooter,
-  Divider,
-  Code,
-  Tabs,
-  TabList,
-  TabPanels,
+  ModalHeader,
+  ModalOverlay,
+  Select,
+  Spinner,
   Tab,
+  TabList,
+  Table,
   TabPanel,
+  TabPanels,
+  Tabs,
+  Tbody,
+  Td,
+  Text,
+  Textarea,
+  Th,
+  Thead,
+  Tr,
+  useDisclosure,
+  useToast,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  usePolicies,
-  useCreatePolicy,
   type Policy,
   type PolicyStatement,
+  useCreatePolicy,
+  usePolicies,
 } from "@/api/hooks/useRbac";
+import { semanticTokens } from "@/styles/themes.css";
 
 const ALL_ACTIONS = [
   "users:create",
@@ -92,25 +93,15 @@ export default function Policies() {
   const { data: policies, isLoading, isError } = usePolicies();
   const createPolicy = useCreatePolicy();
 
-  const {
-    isOpen: isCreateOpen,
-    onOpen: onCreateOpen,
-    onClose: onCreateClose,
-  } = useDisclosure();
-  const {
-    isOpen: isDetailOpen,
-    onOpen: onDetailOpen,
-    onClose: onDetailClose,
-  } = useDisclosure();
+  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
+  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
 
   const [selectedPolicy, setSelectedPolicy] = useState<Policy | null>(null);
 
   // Create form
   const [newName, setNewName] = useState("");
   const [newDescription, setNewDescription] = useState("");
-  const [statements, setStatements] = useState<StatementForm[]>([
-    { ...emptyStatement },
-  ]);
+  const [statements, setStatements] = useState<StatementForm[]>([{ ...emptyStatement }]);
   const [useJsonMode, setUseJsonMode] = useState(false);
   const [jsonInput, setJsonInput] = useState("[]");
 
@@ -122,14 +113,8 @@ export default function Policies() {
     setStatements((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateStatement = (
-    index: number,
-    field: keyof StatementForm,
-    value: unknown,
-  ) => {
-    setStatements((prev) =>
-      prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)),
-    );
+  const updateStatement = (index: number, field: keyof StatementForm, value: unknown) => {
+    setStatements((prev) => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
   };
 
   const handleCreate = () => {
@@ -211,7 +196,14 @@ export default function Policies() {
         </Button>
       </HStack>
 
-      <Box bg="white" borderRadius="lg" boxShadow="sm" overflowX="auto">
+      <Box
+        bg={semanticTokens.color.bg.surface}
+        borderRadius="lg"
+        boxShadow="sm"
+        overflowX="auto"
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
+      >
         <Table>
           <Thead>
             <Tr>
@@ -226,23 +218,17 @@ export default function Policies() {
             {policies?.map((policy) => (
               <Tr key={policy.id}>
                 <Td fontWeight="medium">{policy.name}</Td>
-                <Td fontSize="sm" color="gray.600" maxW="300px" isTruncated>
+                <Td fontSize="sm" color={semanticTokens.color.text.muted} maxW="300px" isTruncated>
                   {policy.description}
                 </Td>
                 <Td>
                   {policy.is_system && (
-                    <Badge colorScheme="purple">
-                      {t("policies.systemBadge")}
-                    </Badge>
+                    <Badge colorScheme="purple">{t("policies.systemBadge")}</Badge>
                   )}
                 </Td>
                 <Td>{policy.role_count}</Td>
                 <Td>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => openDetail(policy)}
-                  >
+                  <Button size="xs" variant="outline" onClick={() => openDetail(policy)}>
                     {t("policies.detail")}
                   </Button>
                 </Td>
@@ -261,17 +247,11 @@ export default function Policies() {
             <VStack spacing={4}>
               <FormControl isRequired>
                 <FormLabel>{t("policies.name")}</FormLabel>
-                <Input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                />
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} />
               </FormControl>
               <FormControl>
                 <FormLabel>{t("policies.description")}</FormLabel>
-                <Input
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                />
+                <Input value={newDescription} onChange={(e) => setNewDescription(e.target.value)} />
               </FormControl>
 
               <Divider />
@@ -313,39 +293,24 @@ export default function Policies() {
                           </HStack>
                           <VStack spacing={3}>
                             <FormControl>
-                              <FormLabel fontSize="sm">
-                                {t("policies.effect")}
-                              </FormLabel>
+                              <FormLabel fontSize="sm">{t("policies.effect")}</FormLabel>
                               <Select
                                 value={stmt.effect}
                                 onChange={(e) =>
-                                  updateStatement(
-                                    stmtIndex,
-                                    "effect",
-                                    e.target.value,
-                                  )
+                                  updateStatement(stmtIndex, "effect", e.target.value)
                                 }
                               >
-                                <option value="allow">
-                                  {t("policies.allow")}
-                                </option>
-                                <option value="deny">
-                                  {t("policies.deny")}
-                                </option>
+                                <option value="allow">{t("policies.allow")}</option>
+                                <option value="deny">{t("policies.deny")}</option>
                               </Select>
                             </FormControl>
                             <FormControl>
-                              <FormLabel fontSize="sm">
-                                {t("policies.actionsLabel")}
-                              </FormLabel>
+                              <FormLabel fontSize="sm">{t("policies.actionsLabel")}</FormLabel>
                               <Select
                                 placeholder={t("policies.selectAction")}
                                 onChange={(e) => {
                                   const action = e.target.value;
-                                  if (
-                                    action &&
-                                    !stmt.actions.includes(action)
-                                  ) {
+                                  if (action && !stmt.actions.includes(action)) {
                                     updateStatement(stmtIndex, "actions", [
                                       ...stmt.actions,
                                       action,
@@ -370,9 +335,7 @@ export default function Policies() {
                                       updateStatement(
                                         stmtIndex,
                                         "actions",
-                                        stmt.actions.filter(
-                                          (a) => a !== action,
-                                        ),
+                                        stmt.actions.filter((a) => a !== action),
                                       )
                                     }
                                   >
@@ -382,12 +345,10 @@ export default function Policies() {
                               </HStack>
                             </FormControl>
                             <FormControl>
-                              <FormLabel fontSize="sm">
-                                {t("policies.resources")}
-                              </FormLabel>
+                              <FormLabel fontSize="sm">{t("policies.resources")}</FormLabel>
                               <Input
                                 value={stmt.resources.join(", ")}
-                                 onChange={(e) =>
+                                onChange={(e) =>
                                   updateStatement(
                                     stmtIndex,
                                     "resources",
@@ -403,11 +364,7 @@ export default function Policies() {
                           </VStack>
                         </Box>
                       ))}
-                      <Button
-                        variant="outline"
-                        onClick={addStatement}
-                        alignSelf="flex-start"
-                      >
+                      <Button variant="outline" onClick={addStatement} alignSelf="flex-start">
                         {t("policies.addStatement")}
                       </Button>
                     </VStack>
@@ -453,15 +410,13 @@ export default function Policies() {
               <HStack>
                 <Text>{selectedPolicy.name}</Text>
                 {selectedPolicy.is_system && (
-                  <Badge colorScheme="purple">
-                    {t("policies.systemBadge")}
-                  </Badge>
+                  <Badge colorScheme="purple">{t("policies.systemBadge")}</Badge>
                 )}
               </HStack>
             </ModalHeader>
             <ModalBody>
               <VStack align="stretch" spacing={4}>
-                <Text fontSize="sm" color="gray.600">
+                <Text fontSize="sm" color={semanticTokens.color.text.muted}>
                   {selectedPolicy.description}
                 </Text>
                 <Divider />
@@ -472,14 +427,19 @@ export default function Policies() {
                     p={4}
                     borderWidth="1px"
                     borderRadius="md"
-                    bg={stmt.effect === "allow" ? "green.50" : "red.50"}
+                    bg={
+                      stmt.effect === "allow"
+                        ? semanticTokens.color.bg.successSubtle
+                        : semanticTokens.color.bg.dangerSubtle
+                    }
+                    borderColor={
+                      stmt.effect === "allow"
+                        ? semanticTokens.color.border.success
+                        : semanticTokens.color.border.danger
+                    }
                   >
                     <HStack mb={2}>
-                      <Badge
-                        colorScheme={
-                          stmt.effect === "allow" ? "green" : "red"
-                        }
-                      >
+                      <Badge colorScheme={stmt.effect === "allow" ? "green" : "red"}>
                         {stmt.effect.toUpperCase()}
                       </Badge>
                     </HStack>

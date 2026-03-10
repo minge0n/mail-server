@@ -141,6 +141,12 @@ class TestBuiltinRoles:
         assert "MailboxOwnerFull" in mailbox_user["policies"]
         assert "ApiKeySelfManage" in mailbox_user["policies"]
 
+    def test_mailbox_owner_full_includes_portal_visibility_actions(self) -> None:
+        mailbox_policy = next(p for p in BUILTIN_POLICIES if p["name"] == "MailboxOwnerFull")
+        actions = mailbox_policy["document"]["statements"][0]["actions"]
+        for action in ("mail:history:read", "mail:delivery-log:read", "mail:audit:read"):
+            assert action in actions
+
 
 # ===================================================================
 # DEFAULT_CONFIG_SEED

@@ -1,26 +1,24 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Badge,
-  HStack,
-  VStack,
-  Text,
-  Input,
-  FormControl,
-  FormLabel,
-  Select,
   Alert,
   AlertIcon,
+  Badge,
+  Box,
+  Button,
   Code,
+  FormControl,
+  FormLabel,
+  Heading,
+  HStack,
+  Input,
+  Select,
+  Text,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useSimulateRbac,
-  type SimulateRbacResult,
-} from "@/api/hooks/useRbac";
+import { type SimulateRbacResult, useSimulateRbac } from "@/api/hooks/useRbac";
 import { useUsers } from "@/api/hooks/useUsers";
+import { semanticTokens } from "@/styles/themes.css";
 
 const ALL_ACTIONS = [
   "users:create",
@@ -77,7 +75,15 @@ export default function RbacSimulator() {
         {t("rbacSimulator.title")}
       </Heading>
 
-      <Box bg="white" p={6} borderRadius="lg" boxShadow="sm" mb={6}>
+      <Box
+        bg={semanticTokens.color.bg.surface}
+        p={6}
+        borderRadius="lg"
+        boxShadow="sm"
+        mb={6}
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
+      >
         <VStack spacing={4} align="stretch" maxW="500px">
           <FormControl isRequired>
             <FormLabel>{t("rbacSimulator.user")}</FormLabel>
@@ -133,22 +139,23 @@ export default function RbacSimulator() {
       {/* Result Display */}
       {result && (
         <Box
-          bg={result.allowed ? "green.50" : "red.50"}
+          bg={
+            result.allowed
+              ? semanticTokens.color.bg.successSubtle
+              : semanticTokens.color.bg.dangerSubtle
+          }
           p={6}
           borderRadius="lg"
           borderWidth="2px"
-          borderColor={result.allowed ? "green.300" : "red.300"}
+          borderColor={
+            result.allowed
+              ? semanticTokens.color.border.success
+              : semanticTokens.color.border.danger
+          }
         >
           <HStack mb={4}>
-            <Badge
-              colorScheme={result.allowed ? "green" : "red"}
-              fontSize="lg"
-              px={3}
-              py={1}
-            >
-              {result.allowed
-                ? t("rbacSimulator.allowed")
-                : t("rbacSimulator.denied")}
+            <Badge colorScheme={result.allowed ? "green" : "red"} fontSize="lg" px={3} py={1}>
+              {result.allowed ? t("rbacSimulator.allowed") : t("rbacSimulator.denied")}
             </Badge>
           </HStack>
 
@@ -185,16 +192,12 @@ export default function RbacSimulator() {
                 </Text>
                 <Box
                   p={3}
-                  bg="white"
+                  bg={semanticTokens.color.bg.surface}
                   borderRadius="md"
                   borderWidth="1px"
+                  borderColor={semanticTokens.color.border.subtle}
                 >
-                  <Code
-                    display="block"
-                    whiteSpace="pre"
-                    p={2}
-                    fontSize="sm"
-                  >
+                  <Code display="block" whiteSpace="pre" p={2} fontSize="sm">
                     {JSON.stringify(result.matched_statement, null, 2)}
                   </Code>
                 </Box>

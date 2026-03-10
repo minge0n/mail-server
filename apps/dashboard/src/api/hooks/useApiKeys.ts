@@ -36,13 +36,8 @@ export function useCreateApiKey() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (
-      payload: CreateApiKeyPayload,
-    ): Promise<CreateApiKeyResponse> => {
-      const { data } = await client.post<CreateApiKeyResponse>(
-        "/api/me/apikeys",
-        payload,
-      );
+    mutationFn: async (payload: CreateApiKeyPayload): Promise<CreateApiKeyResponse> => {
+      const { data } = await client.post<CreateApiKeyResponse>("/api/me/apikeys", payload);
       return data;
     },
     onSuccess: () => {

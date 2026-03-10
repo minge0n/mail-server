@@ -1,28 +1,29 @@
-import { useState, useEffect, useCallback } from "react";
 import {
+  Alert,
+  AlertIcon,
   Box,
-  Heading,
-  VStack,
+  Button,
+  Center,
+  Divider,
   FormControl,
   FormLabel,
-  RadioGroup,
-  Radio,
-  Stack,
-  Button,
+  Heading,
+  NumberDecrementStepper,
+  NumberIncrementStepper,
   NumberInput,
   NumberInputField,
   NumberInputStepper,
-  NumberIncrementStepper,
-  NumberDecrementStepper,
-  useToast,
+  Radio,
+  RadioGroup,
   Spinner,
-  Center,
-  Alert,
-  AlertIcon,
-  Divider,
+  Stack,
+  useToast,
+  VStack,
 } from "@chakra-ui/react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigNamespace, useUpdateConfig } from "@/api/hooks/useConfig";
+import { semanticTokens } from "@/styles/themes.css";
 
 function getConfigValue(
   entries: Array<{ key: string; value: unknown }> | undefined,
@@ -58,23 +59,15 @@ export default function Settings() {
   useEffect(() => {
     if (serverConfig) {
       setServerMode(String(getConfigValue(serverConfig, "mode", "both")));
-      setMaxMessageSize(
-        String(getConfigValue(serverConfig, "max_message_size", "26214400")),
-      );
-      setMaxRecipients(
-        String(getConfigValue(serverConfig, "max_recipients", "100")),
-      );
+      setMaxMessageSize(String(getConfigValue(serverConfig, "max_message_size", "26214400")));
+      setMaxRecipients(String(getConfigValue(serverConfig, "max_recipients", "100")));
     }
   }, [serverConfig]);
 
   useEffect(() => {
     if (filterConfig) {
-      setSpamThreshold(
-        String(getConfigValue(filterConfig, "spam_threshold", "5.0")),
-      );
-      setQuarantineThreshold(
-        String(getConfigValue(filterConfig, "quarantine_threshold", "3.0")),
-      );
+      setSpamThreshold(String(getConfigValue(filterConfig, "spam_threshold", "5.0")));
+      setQuarantineThreshold(String(getConfigValue(filterConfig, "quarantine_threshold", "3.0")));
     }
   }, [filterConfig]);
 
@@ -149,7 +142,14 @@ export default function Settings() {
 
       <VStack spacing={8} align="stretch">
         {/* Server Mode */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("settings.serverSettings")}
           </Heading>
@@ -157,21 +157,13 @@ export default function Settings() {
             <FormLabel>{t("settings.serverMode")}</FormLabel>
             <RadioGroup value={serverMode} onChange={setServerMode}>
               <Stack direction="row" spacing={6}>
-                <Radio value="inbound-only">
-                  {t("settings.inboundOnly")}
-                </Radio>
-                <Radio value="outbound-only">
-                  {t("settings.outboundOnly")}
-                </Radio>
+                <Radio value="inbound-only">{t("settings.inboundOnly")}</Radio>
+                <Radio value="outbound-only">{t("settings.outboundOnly")}</Radio>
                 <Radio value="both">{t("settings.both")}</Radio>
               </Stack>
             </RadioGroup>
           </FormControl>
-          <Button
-            colorScheme="brand"
-            onClick={saveServerMode}
-            isLoading={updateConfig.isPending}
-          >
+          <Button colorScheme="brand" onClick={saveServerMode} isLoading={updateConfig.isPending}>
             {t("settings.save")}
           </Button>
         </Box>
@@ -179,18 +171,21 @@ export default function Settings() {
         <Divider />
 
         {/* Mail Settings */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("settings.mailSettings")}
           </Heading>
           <VStack spacing={4} align="stretch">
             <FormControl>
               <FormLabel>{t("settings.maxMessageSize")}</FormLabel>
-              <NumberInput
-                value={maxMessageSize}
-                onChange={setMaxMessageSize}
-                min={0}
-              >
+              <NumberInput value={maxMessageSize} onChange={setMaxMessageSize} min={0}>
                 <NumberInputField />
                 <NumberInputStepper>
                   <NumberIncrementStepper />
@@ -200,11 +195,7 @@ export default function Settings() {
             </FormControl>
             <FormControl>
               <FormLabel>{t("settings.maxRecipients")}</FormLabel>
-              <NumberInput
-                value={maxRecipients}
-                onChange={setMaxRecipients}
-                min={1}
-              >
+              <NumberInput value={maxRecipients} onChange={setMaxRecipients} min={1}>
                 <NumberInputField />
                 <NumberInputStepper>
                   <NumberIncrementStepper />
@@ -226,7 +217,14 @@ export default function Settings() {
         <Divider />
 
         {/* Filter Settings */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("settings.filterSettings")}
           </Heading>

@@ -10,7 +10,7 @@ from typing import Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from admin_api.deps import require_dashboard_access
+from admin_api.deps import get_current_user
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ def _forward_headers(request: Request) -> dict[str, str]:
 @router.post("", status_code=201)
 async def create_api_key(
     request: Request,
-    user: dict[str, Any] = Depends(require_dashboard_access),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> Any:
     """Proxy: create a new API key for the current user."""
     body = await request.body()
@@ -58,7 +58,7 @@ async def create_api_key(
 @router.get("")
 async def list_api_keys(
     request: Request,
-    user: dict[str, Any] = Depends(require_dashboard_access),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> Any:
     """Proxy: list current user's API keys (without raw keys)."""
     base_url = _auth_service_url(request)
@@ -79,7 +79,7 @@ async def list_api_keys(
 async def revoke_api_key(
     key_id: str,
     request: Request,
-    user: dict[str, Any] = Depends(require_dashboard_access),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> Response:
     """Proxy: revoke an API key by ID."""
     base_url = _auth_service_url(request)

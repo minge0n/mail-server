@@ -26,6 +26,16 @@ server:
   # Logging level: debug | info | warning | error
   log_level: info
 
+  # Rate limiting defaults (initial seed values — adjust via Dashboard).
+  rate_limits:
+    smtp_connection_per_ip: 10       # per minute
+    smtp_messages_per_user: 100      # per hour
+    smtp_messages_per_mailbox: 200   # per hour
+    inbound_per_ip: 100              # per minute (reject threshold)
+    inbound_per_ip_score: 30         # per minute (score threshold)
+    inbound_per_domain: 500          # per hour (reject threshold)
+    inbound_per_domain_score: 100    # per hour (score threshold)
+
 # --- Filter Settings ---
 filter:
   # Messages scoring at or above this threshold are marked as spam.
@@ -36,20 +46,58 @@ filter:
   quarantine_threshold: 3.0
 
   # Per-filter weight multipliers (higher = more influence on final score).
+  # These are initial seed values only — runtime changes use DB config + Dashboard.
   weights:
+    fcrdns: 1.0
     spf: 1.0
     dkim: 1.0
-    dmarc: 1.0
-    rbl: 1.0
-    header: 1.0
+    dmarc: 1.5
+    arc: 0.5
+    rbl: 2.0
+    header: 0.5
+    body: 1.0
+    url: 1.0
+    rate_limit: 1.0
 
   # Enabled filters (order determines pipeline execution order).
   enabled_filters:
+    - fcrdns
     - spf
     - dkim
     - dmarc
+    - arc
     - rbl
-    - header_analysis
+    - header
+    - body
+    - url
+    - rate_limit
+
+# --- DNS Record Settings ---
+# Controls how DNS guide generates "expected" records for customer domains.
+dns:
+  # DKIM record type: "cname" (commercial-style delegation) or "txt" (direct).
+  # CNAME mode: customer sets CNAME selector._domainkey.customer.com
+  #           → selector._domainkey.<hostname>
+  #   Then the server publishes the actual TXT on its own hostname.
+  # TXT mode: customer directly publishes the DKIM TXT record.
+  dkim_record_type: cname
+
+  # SPF: extra "include:" domains (e.g. third-party senders).
+  # The server IP is always included automatically.
+  spf_extra_includes: []
+
+  # DMARC defaults for new domains.
+  dmarc_policy: none          # none | quarantine | reject
+  dmarc_sp: none              # subdomain policy: none | quarantine | reject
+  dmarc_pct: 100              # percentage of messages to apply policy
+  dmarc_rua: ""               # aggregate report address (empty = postmaster@<domain>)
+  dmarc_ruf: ""               # forensic report address (empty = omit)
+
+  # MTA-STS mode for DNS guide.
+  mta_sts_mode: testing       # testing | enforce | none
+
+  # TLS-RPT: report address (empty = postmaster@<domain>).
+  tls_rpt_rua: ""
 
 # --- Auth Settings ---
 auth:

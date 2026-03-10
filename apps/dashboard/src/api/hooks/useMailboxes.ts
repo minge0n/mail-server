@@ -65,16 +65,60 @@ export interface RevokeDelegatePayload {
   userId: string;
 }
 
+// --- Helpers ---
+
+function normalizeMailbox(m: Record<string, unknown>): Mailbox {
+  return {
+    id: (m.id ?? "") as string,
+    address: (m.address ?? "") as string,
+    domain_id: (m.domain_id ?? "") as string,
+    domain_name: (m.domain_name ?? "") as string,
+    owner_id: (m.owner_id ?? null) as string | null,
+    owner_email: (m.owner_email ?? null) as string | null,
+    type: (m.type ?? "personal") as "personal" | "shared" | "system",
+    quota_bytes: (m.quota_bytes ?? 0) as number,
+    used_bytes: (m.used_bytes ?? 0) as number,
+    is_active: (m.is_active ?? true) as boolean,
+    created_at: (m.created_at ?? "") as string,
+    updated_at: (m.updated_at ?? "") as string,
+  };
+}
+
 // --- Hooks ---
 
 export function useMailboxes(params: MailboxesParams = {}) {
   return useQuery<PaginatedMailboxes>({
     queryKey: ["mailboxes", params],
     queryFn: async () => {
-      const { data } = await client.get<PaginatedMailboxes>("/api/mailboxes", {
-        params,
+      const { data } = await client.get("/api/mailboxes", {
+        params: {
+          page: params.page,
+          per_page: params.page_size,
+          domain_id: params.domain_id,
+          type: params.type,
+        },
       });
-      return data;
+
+      if (Array.isArray(data)) {
+        const items = data.map((m: Record<string, unknown>) => normalizeMailbox(m));
+        return {
+          items,
+          total: items.length,
+          page: params.page ?? 1,
+          page_size: params.page_size ?? 20,
+          total_pages: 1,
+        };
+      }
+
+      const raw = data as Record<string, unknown>;
+      const rawItems = (raw.items ?? []) as Record<string, unknown>[];
+      return {
+        items: rawItems.map(normalizeMailbox),
+        total: (raw.total ?? rawItems.length) as number,
+        page: (raw.page ?? 1) as number,
+        page_size: (raw.page_size ?? 20) as number,
+        total_pages: (raw.total_pages ?? 1) as number,
+      };
     },
   });
 }
@@ -83,8 +127,8 @@ export function useMailbox(id: string | undefined) {
   return useQuery<Mailbox>({
     queryKey: ["mailboxes", id],
     queryFn: async () => {
-      const { data } = await client.get<Mailbox>(`/api/mailboxes/${id}`);
-      return data;
+      const { data } = await client.get(`/api/mailboxes/${id}`);
+      return normalizeMailbox(data as Record<string, unknown>);
     },
     enabled: !!id,
   });
@@ -109,10 +153,7 @@ export function useUpdateMailbox() {
 
   return useMutation({
     mutationFn: async ({ id, ...payload }: UpdateMailboxPayload): Promise<Mailbox> => {
-      const { data } = await client.patch<Mailbox>(
-        `/api/mailboxes/${id}`,
-        payload,
-      );
+      const { data } = await client.patch<Mailbox>(`/api/mailboxes/${id}`, payload);
       return data;
     },
     onSuccess: (_data, variables) => {
@@ -139,9 +180,7 @@ export function useDelegates(mailboxId: string | undefined) {
   return useQuery<Delegate[]>({
     queryKey: ["mailboxes", mailboxId, "delegates"],
     queryFn: async () => {
-      const { data } = await client.get<Delegate[]>(
-        `/api/mailboxes/${mailboxId}/delegates`,
-      );
+      const { data } = await client.get<Delegate[]>(`/api/mailboxes/${mailboxId}/delegates`);
       return data;
     },
     enabled: !!mailboxId,
@@ -153,10 +192,7 @@ export function useGrantDelegate() {
 
   return useMutation({
     mutationFn: async ({ mailboxId, ...payload }: GrantDelegatePayload) => {
-      const { data } = await client.post(
-        `/api/mailboxes/${mailboxId}/delegates`,
-        payload,
-      );
+      const { data } = await client.post(`/api/mailboxes/${mailboxId}/delegates`, payload);
       return data;
     },
     onSuccess: (_data, variables) => {
@@ -172,14 +208,34 @@ export function useRevokeDelegate() {
 
   return useMutation({
     mutationFn: async ({ mailboxId, userId }: RevokeDelegatePayload) => {
-      await client.delete(
-        `/api/mailboxes/${mailboxId}/delegates/${userId}`,
-      );
+      await client.delete(`/api/mailboxes/${mailboxId}/delegates/${userId}`);
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({
         queryKey: ["mailboxes", variables.mailboxId, "delegates"],
       });
+    },
+  });
+}
+
+// --- User-scoped hooks ---
+
+export interface MyMailbox {
+  id: string;
+  address: string;
+  type: string;
+  domain_name: string;
+  quota_bytes: number;
+  used_bytes: number;
+  is_active: boolean;
+}
+
+export function useMyMailboxes() {
+  return useQuery<MyMailbox[]>({
+    queryKey: ["me", "mailboxes"],
+    queryFn: async () => {
+      const { data } = await client.get<MyMailbox[]>("/me/mailboxes");
+      return data;
     },
   });
 }

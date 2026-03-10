@@ -113,7 +113,20 @@ async def resolve_recipient(
         await _cache_resolved(redis, cache_key, resolved)
         return resolved
 
-    # --- 3. Domain catch-all ---
+    # --- 3. Postmaster/abuse routing ---
+    local_part = normalised.rsplit("@", 1)[0]
+    result = await _lookup_operational_routing(local_part, domain, db_session)
+    if result is not None:
+        resolved = ResolvedRecipient(
+            address=address,
+            mailbox_id=result.id,
+            mailbox_address=result.address,
+            domain=domain,
+        )
+        await _cache_resolved(redis, cache_key, resolved)
+        return resolved
+
+    # --- 4. Domain catch-all ---
     result = await _lookup_catch_all(domain, db_session)
     if result is not None:
         resolved = ResolvedRecipient(
@@ -221,6 +234,41 @@ async def _lookup_catch_all(domain: str, db_session: AsyncSession) -> Mailbox | 
     )
     result = await db_session.execute(stmt)
     return result.scalar_one_or_none()
+
+
+async def _lookup_operational_routing(
+    local_part: str,
+    domain: str,
+    db_session: AsyncSession,
+) -> Mailbox | None:
+    """Look up postmaster/abuse routing for a domain.
+
+    If the local part is ``postmaster`` and the domain has
+    ``postmaster_mailbox_id`` configured, return that mailbox.
+    Same for ``abuse`` and ``abuse_mailbox_id``.
+    """
+    if local_part not in ("postmaster", "abuse"):
+        return None
+
+    stmt = select(Domain).where(Domain.name == domain, Domain.is_active.is_(True))
+    result = await db_session.execute(stmt)
+    domain_obj = result.scalar_one_or_none()
+    if domain_obj is None:
+        return None
+
+    target_id: uuid.UUID | None = None
+    if local_part == "postmaster":
+        target_id = domain_obj.postmaster_mailbox_id
+    elif local_part == "abuse":
+        target_id = domain_obj.abuse_mailbox_id
+
+    if target_id is None:
+        return None
+
+    mb_result = await db_session.execute(
+        select(Mailbox).where(Mailbox.id == target_id, Mailbox.is_active.is_(True))
+    )
+    return mb_result.scalar_one_or_none()
 
 
 async def is_managed_domain(domain: str, db_session: AsyncSession) -> bool:

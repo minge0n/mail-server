@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import {
+  Alert,
+  AlertIcon,
   Box,
   Button,
   Center,
@@ -9,58 +9,49 @@ import {
   Heading,
   Input,
   VStack,
-  Alert,
-  AlertIcon,
 } from "@chakra-ui/react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLogin, silentRefresh } from "@/api/hooks/useAuth";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { semanticTokens } from "@/styles/themes.css";
 
-export default function Login() {
+interface LoginActionData {
+  error?: string;
+}
+
+interface LoginLoaderData {
+  redirectTo?: string;
+}
+
+export default function Login(): JSX.Element {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const login = useLogin();
+  const navigation = useNavigation();
+  const actionData = useActionData() as LoginActionData | undefined;
+  const loaderData = useLoaderData() as LoginLoaderData | null;
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [checking, setChecking] = useState(true);
+  const isSubmitting = navigation.state === "submitting";
 
   useEffect(() => {
-    silentRefresh().then((ok) => {
-      if (ok) {
-        navigate("/", { replace: true });
-      } else {
-        setChecking(false);
-      }
-    });
-  }, [navigate]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    login.mutate(
-      { username, password },
-      {
-        onSuccess: () => navigate("/", { replace: true }),
-        onError: () => setError(t("login.error")),
-      },
-    );
-  };
-
-  if (checking) {
-    return <Center h="100vh" />;
-  }
+    if (actionData !== undefined && typeof actionData.error === "string") {
+      setError(actionData.error);
+    }
+  }, [actionData]);
 
   return (
-    <Center h="100vh" bg="gray.50">
+    <Center h="100vh" bg={semanticTokens.color.bg.canvas}>
       <Box
         w="full"
         maxW="400px"
         p={8}
-        bg="white"
+        bg={semanticTokens.color.bg.surface}
         borderRadius="lg"
-        boxShadow="md"
+        boxShadow="dark-lg"
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
       >
-        <form onSubmit={handleSubmit}>
+        <Form method="post">
           <VStack spacing={5}>
             <Heading size="lg">{t("login.title")}</Heading>
 
@@ -74,6 +65,7 @@ export default function Login() {
             <FormControl isRequired>
               <FormLabel>{t("login.username")}</FormLabel>
               <Input
+                name="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
@@ -83,6 +75,7 @@ export default function Login() {
             <FormControl isRequired>
               <FormLabel>{t("login.password")}</FormLabel>
               <Input
+                name="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -90,16 +83,13 @@ export default function Login() {
               />
             </FormControl>
 
-            <Button
-              type="submit"
-              colorScheme="brand"
-              w="full"
-              isLoading={login.isPending}
-            >
+            <Input type="hidden" name="redirectTo" value={loaderData?.redirectTo ?? "/"} />
+
+            <Button type="submit" colorScheme="brand" w="full" isLoading={isSubmitting}>
               {t("login.submit")}
             </Button>
           </VStack>
-        </form>
+        </Form>
       </Box>
     </Center>
   );

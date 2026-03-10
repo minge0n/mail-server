@@ -1,14 +1,5 @@
 # AGENTS.md — mail-server
 
-## Agent Entry Point
-
-> **Before starting any implementation, read `.plans/STATUS.md` first.**
-> It contains the current progress, key decisions, implementation order, and document map.
->
-> Full plan document index: `.plans/README.md`
-
----
-
 ## Project Overview
 
 A self-hosted mail server platform built on Python asyncio.
@@ -17,12 +8,9 @@ Deployed via Docker Compose with per-service independent scaling.
 
 ## Current State
 
-- This repository **contains only design/plan documents** (pre-implementation).
-- 16 plan documents + 2 agent prompts (total ~7,661 lines), audit complete, RBAC integration complete.
-- **Code files: 0.** Implementation begins only after user permission.
-- Implementation starts with MVP (dashboard first): `.plans/00-mvp-dashboard.md`
-- Full roadmap: `.plans/overview.md`
-- Detailed status: `.plans/STATUS.md`
+- Core services (SMTP inbound/outbound, IMAP, auth, filter, API, dashboard) are implemented. See `.plan/STATUS.md` for the list of completed features and file locations.
+- Enhancement plan documents are in `.plan/` — these cover security hardening, ARC, TLS-RPT, certificate management, and DNS tooling (Phases 1-5). Original foundational design plans were completed and removed after implementation.
+- **Code files exist.** Further implementation begins only after user permission.
 
 ---
 
@@ -30,7 +18,7 @@ Deployed via Docker Compose with per-service independent scaling.
 
 1. **Scalable** — Per-service independent scaling, Kafka-based message pipeline
 2. **Extensible** — Spam filter plugins, auth provider extensions
-3. **Provider-agnostic auth** — Local + generic OIDC (Google, Keycloak, GitHub, etc. all via OIDC)
+3. **Provider-agnostic auth** — Local + generic OIDC + generic SAML 2.0 SP support
 4. **All-in-one** — Complete mail solution managing both incoming and outgoing
 5. **Config via Dashboard** — Settings managed via Admin Dashboard (React), stored in DB instead of YAML files
 6. **i18n** — Dashboard supports Korean (ko) and English (en); API returns localized error messages via `Accept-Language` header
@@ -45,7 +33,9 @@ Agents must never violate the rules below.
 | **No YAML config** | Settings are DB + Dashboard UI. `config.seed.yaml` is for initial seeding only |
 | **No `keycloak.py`** | Keycloak is handled via generic OIDC settings. Do not create dedicated adapters/files |
 | **No `role: admin\|user` field** | All permissions use RBAC (Role-Policy). No simple role enum |
-| **Dashboard is Admin-only** | Do not build webmail/end-user mailbox UI |
+| **Admin UI and Portal must stay separate** | Admin work lives under `/admin/*`; mailbox self-service lives under `/portal/*`; do not merge them into one mixed UI |
+| **No webmail client** | Do not build full mailbox compose/read webmail functionality |
+| **No IdP-specific SAML adapters** | Okta, Entra ID, ADFS, Shibboleth, OneLogin, etc. must use the same generic SAML provider implementation |
 | **No Chakra UI MCP tools** | Do not use Chakra UI MCP tools (per user instruction) |
 
 ---
@@ -65,12 +55,13 @@ Agents must never violate the rules below.
                     │                                            ↓         │
  Port 993 ─────────→│ imap ────────────────────────────→ PostgreSQL       │
                     │                                            ↑         │
- Port 3000 ────────→│ dashboard (React + Chakra UI)             │         │
+ Port 3000 ────────→│ dashboard (Admin ERP + User Portal)       │         │
                     │      ↓                                     │         │
  Port 8080 ────────→│ api ──────→ auth ──────────────────────────┘         │
                     │              │                                        │
                     │              ├── Local (Argon2)                       │
                     │              ├── OIDC (Google, Keycloak, GitHub, ...) │
+                    │              ├── SAML (Okta, Entra ID, ADFS, ...)     │
                     │              └── API Keys (SMTP/IMAP app passwords)  │
                     │                                                      │
                     │  Kafka (message pipeline)   Redis (cache + Pub/Sub)  │
@@ -87,7 +78,7 @@ Agents must never violate the rules below.
 | `auth` | User authentication/management, OIDC integration | Internal | Horizontal (stateless) |
 | `filter` | Spam filter pipeline | Internal | Horizontal (Kafka consumer) |
 | `api` | Admin REST API (dashboard backend) | 8080 | Horizontal (stateless) |
-| `dashboard` | Admin dashboard (React + Chakra UI) | 3000 | Static file serving |
+| `dashboard` | Admin ERP + mailbox self-service portal (React + Chakra UI) | 3000 | Static file serving |
 
 ## Tech Stack
 
@@ -97,12 +88,12 @@ Agents must never violate the rules below.
 - **Database:** PostgreSQL 16+ (asyncpg, SQLAlchemy 2.0 async)
 - **Message broker:** Apache Kafka (KRaft mode, aiokafka)
 - **Cache / Pub/Sub:** Redis 7+ (cache, rate limiting, IMAP IDLE notifications)
-- **Auth:** Argon2id (local), generic OIDC (Google, Keycloak, GitHub, etc.), API keys
+- **Auth:** Argon2id (local), generic OIDC, generic SAML 2.0 SP, API keys
 - **API framework:** FastAPI + Uvicorn
 - **ORM:** SQLAlchemy 2.0 (async) + Alembic
 - **TLS:** stdlib ssl + Let's Encrypt
 
-### Frontend (Admin Dashboard)
+### Frontend (Dashboard App)
 - **Framework:** React 18+
 - **UI library:** Chakra UI
 - **Language:** TypeScript
@@ -144,16 +135,16 @@ Agents must never violate the rules below.
 **Managed via DB + Dashboard, not YAML files.**
 
 - Settings stored in PostgreSQL `server_config` table
-- Changed via Admin Dashboard (React) UI
+- Changed via Dashboard UI (admin routes)
 - CRUD through API
 - On change, events published to Kafka `config.changes` topic → services reflect in real-time
 - Environment variables: infrastructure-level only (DB connection, Kafka address, JWT secret, etc.)
 - Initial boot: if DB is empty, seed data loaded from `config.seed.yaml`
 
-### Items Manageable from Dashboard
+### Items Manageable from Admin Dashboard
 - **Server mode:** inbound-only / outbound-only / both
 - **Domains:** add/delete, DNS verification status
-- **Users:** create/deactivate, alias management, password reset
+- **Users:** create/deactivate, password reset
 - **Mailboxes:** create/delete shared mailboxes, quota management, access control
 - **Filters:** enable/disable filters, adjust weights and thresholds
 - **Relay:** relay server settings (SES, Mailgun, etc.)
@@ -166,7 +157,7 @@ Agents must never violate the rules below.
 
 ## Directory Structure
 
-Below is the **planned structure** (not yet created). Details: `.plans/project-structure.md`
+Below is the project directory structure.
 
 ```
 mail-server/
@@ -176,7 +167,6 @@ mail-server/
 ├── docker-compose.yml
 ├── docker-compose.dev.yml
 ├── config.seed.yaml              # Initial seed data (used only when DB is empty)
-├── .plans/                       # Design docs (STATUS.md is entry point)
 ├── libs/
 │   └── mail-common/              # Python shared library
 │       ├── pyproject.toml
@@ -197,7 +187,7 @@ mail-server/
 │   ├── filter/                   # Spam filter (Python)
 │   └── api/                      # Admin API (Python, FastAPI)
 ├── apps/
-│   └── dashboard/                # Admin dashboard (React + Chakra UI + TypeScript)
+│   └── dashboard/                # Admin ERP + user portal (React + Chakra UI + TypeScript)
 │       ├── package.json
 │       ├── tsconfig.json
 │       ├── vite.config.ts
@@ -234,9 +224,8 @@ mail-server/
 ### Core Models
 - **User** — Unique user. `primary_email` is set at creation and cannot be changed. Has `preferred_language` field (`ko` | `en`, default: `en`)
 - **Mailbox** — First-class entity separate from User. Represents a mail address (e.g., `info@example.com`). Types: `personal`, `shared`, `system`. User creation auto-creates a personal Mailbox. Shared mailboxes (info@, support@) exist independently with access controlled via RBAC
-- **EmailAlias** — Points to a Mailbox (not User directly): `EmailAlias.mailbox_id → Mailbox`. Unlimited per mailbox (upper limit adjustable in dashboard)
 - **Domain** — Managed domain. Tracks DNS verification status
-- **AuthProviderLink** — Links a user to an external OIDC provider
+- **AuthProviderLink** — Links a user to an external OIDC or SAML provider
 - **ApiKey** — App-specific password for SMTP/IMAP access. Format: `ms_<random 32 chars>`. Hashed with Argon2id. Scoped to allowed protocols (SMTP, IMAP, or both). Managed per-user via dashboard
 
 #### Mailbox Model
@@ -277,7 +266,7 @@ ApiKey:
 - **Policy** — JSON document declaring permissions (effect: allow|deny, actions, resources)
 - **Evaluation order:** Explicit Deny > Explicit Allow > Implicit Deny (same as AWS IAM)
 - **RBAC covers both Admin API/Dashboard AND SMTP/IMAP** — Mailbox-level access control for mail operations
-- Details: `.plans/rbac-system.md`
+
 
 #### Built-in Roles (5)
 
@@ -303,6 +292,9 @@ ApiKey:
 - `mail:send` — Send mail from a mailbox (SMTP MAIL FROM)
 - `mail:manage` — Manage mailbox settings (folders, flags, etc.)
 - `mail:delegate` — Grant another user access to a mailbox
+- `mail:history:read` — View mailbox inbox/sent history metadata
+- `mail:delivery-log:read` — View outbound delivery results for a mailbox
+- `mail:audit:read` — View mailbox-scoped audit trail
 
 #### RBAC Resources
 - `mailbox:<address>` (e.g., `mailbox:info@example.com`)
@@ -324,19 +316,27 @@ ApiKey:
 3. SMTP `MAIL FROM:` → check `mail:send` on `mailbox:<from-address>`
 4. IMAP `SELECT` → check `mail:read` on `mailbox:<address>`
 
-### Auth Providers (2 types + API keys)
+### Auth Providers
 
 - `LocalProvider` — Argon2id hash stored in DB, self-managed authentication
 - `OIDCProvider` — **Generic OIDC** (Google, GitHub, Keycloak, etc. all use the same implementation)
   - Keycloak connects as a standard OIDC provider without a special adapter
   - OIDC Discovery auto-detection
   - Multiple OIDC providers can be registered in config
+- `SAMLProvider` — **Generic SAML 2.0 SP** (Okta, Entra ID, ADFS, Shibboleth, OneLogin, etc. all use the same implementation)
+  - Provider-specific differences are configuration only
 - `ApiKey` — App-specific passwords for SMTP/IMAP. If the password field starts with `ms_`, the auth service treats it as an API key lookup instead of a password check
 
-### Alias Policy
-- Default: unlimited (`max_aliases_per_mailbox: 0`)
-- Aliases can only be created within managed domains
-- Catch-all supported (`*@domain.com → mailbox`)
+### Addressing and Routing Policy
+- Legacy completed-phase documents may still refer to alias support as historical context
+- Approved roadmap removes alias functionality in Phase 9 in favor of direct mailbox addressing, explicit domain routing, and catch-all routing
+- Catch-all routing remains supported (`*@domain.com → mailbox`)
+- `postmaster` and `abuse` remain deliverable operational addresses for managed domains
+
+### Dashboard Surface Areas
+- **Admin ERP (`/admin/*`)** — operator/admin workflows only
+- **User Portal (`/portal/*`)** — mailbox self-service, history visibility, delivery status, API keys, profile
+- The portal is explicitly not a full webmail client
 
 ---
 

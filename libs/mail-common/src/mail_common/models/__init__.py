@@ -6,9 +6,11 @@ from mail_common.models.config import ConfigHistory, ServerConfig
 from mail_common.models.domain import Domain
 from mail_common.models.mailbox import Mailbox
 from mail_common.models.message import ImapFolder, ImapFolderMessage, Message
+from mail_common.models.oidc_provider import OidcProvider
 from mail_common.models.queue import OutboundMessage
 from mail_common.models.rbac import Policy, Role, RolePolicy, UserRole
-from mail_common.models.user import AuthProviderLink, EmailAlias, User
+from mail_common.models.saml_provider import SamlProvider
+from mail_common.models.user import AuthProviderLink, User
 
 __all__ = [
     "ApiKey",
@@ -16,15 +18,16 @@ __all__ = [
     "Base",
     "ConfigHistory",
     "Domain",
-    "EmailAlias",
     "ImapFolder",
     "ImapFolderMessage",
     "Mailbox",
     "Message",
+    "OidcProvider",
     "OutboundMessage",
     "Policy",
     "Role",
     "RolePolicy",
+    "SamlProvider",
     "ServerConfig",
     "TimestampMixin",
     "User",

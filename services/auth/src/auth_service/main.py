@@ -13,10 +13,13 @@ import signal
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import FastAPI
+
+from sqlalchemy import select
 
 from auth_service.api import router
 from auth_service.bootstrap import auto_create_admin, seed_config_data, seed_rbac_data
@@ -24,6 +27,8 @@ from mail_common.config import BaseConfig
 from mail_common.database import create_engine, create_session_factory
 from mail_common.logging import setup_logging
 from mail_common.models.base import Base
+from mail_common.models.oidc_provider import OidcProvider
+from mail_common.models.saml_provider import SamlProvider as SamlProviderModel
 from mail_common.redis import create_redis_pool
 
 logger = logging.getLogger(__name__)
@@ -89,6 +94,137 @@ def _ensure_jwt_keys(config: BaseConfig) -> tuple[str, str]:
         logger.warning("Cannot write JWT keys to disk — keys will be regenerated on restart")
 
     return private_pem, public_pem
+
+
+# ---------------------------------------------------------------------------
+# Identity provider loading from DB (OIDC + SAML)
+# ---------------------------------------------------------------------------
+
+# Reload interval for identity providers (seconds).
+PROVIDER_RELOAD_INTERVAL = 60
+
+
+async def load_oidc_providers_from_db(app: FastAPI) -> list[dict[str, Any]]:
+    """Load active OIDC provider configs from the database.
+
+    Reads OidcProvider rows, decrypts client secrets, and converts them
+    to the dict format expected by OIDCProvider.__init__.
+
+    Returns:
+        List of provider config dicts, stored on app.state.oidc_providers.
+    """
+    session_factory = app.state.session_factory
+    providers: list[dict[str, Any]] = []
+
+    try:
+        async with session_factory() as session:
+            stmt = (
+                select(OidcProvider)
+                .where(OidcProvider.is_active.is_(True))
+                .order_by(OidcProvider.display_order, OidcProvider.name)
+            )
+            result = await session.execute(stmt)
+            rows = result.scalars().all()
+
+            for row in rows:
+                try:
+                    client_secret = row.get_client_secret()
+                except Exception:
+                    logger.warning(
+                        "Failed to decrypt client_secret for OIDC provider %s — skipping",
+                        row.slug,
+                    )
+                    continue
+
+                cfg: dict[str, Any] = {
+                    "name": row.slug,
+                    "display_name": row.name,
+                    "issuer_url": row.issuer_url,
+                    "client_id": row.client_id,
+                    "client_secret": client_secret,
+                    "scopes": row.scopes.split() if row.scopes else ["openid", "email", "profile"],
+                    "redirect_uris": [],
+                }
+
+                if row.discovery_url:
+                    cfg["discovery_url"] = row.discovery_url
+
+                providers.append(cfg)
+
+    except Exception:
+        logger.exception("Failed to load OIDC providers from database")
+
+    app.state.oidc_providers = providers
+    logger.info("Loaded %d active OIDC provider(s) from database", len(providers))
+    return providers
+
+
+async def load_saml_providers_from_db(app: FastAPI) -> list[dict[str, Any]]:
+    """Load active SAML provider configs from the database.
+
+    Reads SamlProvider rows, instantiates SAMLProvider wrapper objects,
+    and stores them on ``app.state.saml_providers`` as a list of dicts
+    (each containing the slug, display_name, and ``_provider`` instance).
+
+    Returns:
+        List of provider config dicts stored on app.state.saml_providers.
+    """
+    from auth_service.providers.saml import SAMLProvider
+
+    session_factory = app.state.session_factory
+    config = app.state.config
+    auth_service_url = getattr(config, "auth_service_url", "http://localhost:8081")
+    providers: list[dict[str, Any]] = []
+
+    try:
+        async with session_factory() as session:
+            stmt = (
+                select(SamlProviderModel)
+                .where(SamlProviderModel.is_active.is_(True))
+                .order_by(SamlProviderModel.display_order, SamlProviderModel.name)
+            )
+            result = await session.execute(stmt)
+            rows = result.scalars().all()
+
+            for row in rows:
+                try:
+                    saml_provider = SAMLProvider(
+                        model=row,
+                        auth_service_url=auth_service_url,
+                        redis=app.state.redis,
+                    )
+                    providers.append({
+                        "slug": row.slug,
+                        "display_name": row.name,
+                        "_provider": saml_provider,
+                    })
+                except Exception:
+                    logger.warning(
+                        "Failed to initialise SAML provider %s — skipping",
+                        row.slug,
+                        exc_info=True,
+                    )
+
+    except Exception:
+        logger.exception("Failed to load SAML providers from database")
+
+    app.state.saml_providers = providers
+    logger.info("Loaded %d active SAML provider(s) from database", len(providers))
+    return providers
+
+
+async def _provider_reload_task(app: FastAPI) -> None:
+    """Background task that periodically reloads OIDC and SAML providers from DB."""
+    while True:
+        await asyncio.sleep(PROVIDER_RELOAD_INTERVAL)
+        try:
+            await load_oidc_providers_from_db(app)
+        except Exception:
+            logger.exception("Error reloading OIDC providers")
+        try:
+            await load_saml_providers_from_db(app)
+        except Exception:
+            logger.exception("Error reloading SAML providers")
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +316,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             await session.rollback()
             logger.exception("Failed to bootstrap admin user")
 
+    # --- Load identity providers from DB ---
+    await load_oidc_providers_from_db(app)
+    await load_saml_providers_from_db(app)
+
+    # Start background task to reload identity providers periodically
+    provider_reload_handle = asyncio.create_task(_provider_reload_task(app))
+
     logger.info("Auth service ready on port 8081")
 
     # --- SIGTERM handling ---
@@ -198,6 +341,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # --- Shutdown ---
     logger.info("Auth service shutting down...")
+
+    # Cancel identity provider reload background task
+    provider_reload_handle.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await provider_reload_handle
 
     if kafka_producer is not None:
         await kafka_producer.stop()

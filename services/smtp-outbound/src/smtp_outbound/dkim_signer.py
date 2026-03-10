@@ -6,8 +6,9 @@ Signs outbound messages with a DKIM-Signature header per RFC 6376.
 - Canonicalization: relaxed/relaxed
 - Algorithm: rsa-sha256
 - Per-domain key selection (sender address → domain → DKIM key path)
-- Key loading from PEM files at ``{dkim_keys_dir}/{domain}/{selector}.pem``
+- Key loading: DB first (encrypted with Fernet), then file fallback
 - If no key for domain → skip signing + warning log
+- DB keys cached in-memory with TTL; invalidated on Kafka ``dkim.rotated``
 
 Includes a CLI command ``generate-dkim --domain X --selector Y`` for
 RSA 2048-bit key pair generation.
@@ -18,13 +19,18 @@ from __future__ import annotations
 import base64
 import hashlib
 import logging
+import os
 import re
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 if TYPE_CHECKING:
     from smtp_outbound.main import SmtpOutboundConfig
@@ -45,25 +51,66 @@ SIGNED_HEADERS = [
 # Default DKIM selector
 DEFAULT_SELECTOR = "default"
 
+# Cache TTL for DB-loaded keys (seconds)
+DB_KEY_CACHE_TTL = 300  # 5 minutes
+
+
+class _CachedKey:
+    """In-memory cache entry for a DB-loaded DKIM key."""
+
+    __slots__ = ("private_key", "selector", "loaded_at")
+
+    def __init__(self, private_key: rsa.RSAPrivateKey, selector: str) -> None:
+        self.private_key = private_key
+        self.selector = selector
+        self.loaded_at = time.monotonic()
+
+    def is_expired(self, ttl: float = DB_KEY_CACHE_TTL) -> bool:
+        """Return True if the cache entry has exceeded its TTL."""
+        return (time.monotonic() - self.loaded_at) > ttl
+
 
 class DkimSigner:
     """DKIM signer using RSA-SHA256 with relaxed/relaxed canonicalization.
 
-    Loads private keys from PEM files on disk. Key path convention:
+    Loads private keys from the database first (Fernet-encrypted), then
+    falls back to PEM files on disk.  DB-loaded keys are cached in memory
+    with a configurable TTL and can be invalidated on Kafka events.
+
+    Key path convention for file fallback:
     ``{dkim_keys_dir}/{domain}/{selector}.pem``
     """
 
-    def __init__(self, config: SmtpOutboundConfig) -> None:
+    def __init__(
+        self,
+        config: SmtpOutboundConfig,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
+    ) -> None:
         self._keys_dir = Path(config.dkim_keys_dir)
-        self._key_cache: dict[str, rsa.RSAPrivateKey] = {}
+        self._file_key_cache: dict[str, rsa.RSAPrivateKey] = {}
+        self._db_key_cache: dict[str, _CachedKey] = {}
         self._hostname = config.mail_hostname
+        self._session_factory = session_factory
+        self._fernet = self._init_fernet()
+
+    @staticmethod
+    def _init_fernet() -> Fernet | None:
+        """Initialise Fernet from the ``DKIM_ENCRYPTION_KEY`` env var."""
+        raw_key = os.environ.get("DKIM_ENCRYPTION_KEY")
+        if raw_key:
+            return Fernet(raw_key.encode() if isinstance(raw_key, str) else raw_key)
+        return None
+
+    # ------------------------------------------------------------------
+    # Public API
+    # ------------------------------------------------------------------
 
     async def sign(
         self,
         raw_message: bytes,
         sender: str,
         *,
-        selector: str = DEFAULT_SELECTOR,
+        selector: str | None = None,
         session_id: str = "",
     ) -> bytes:
         """Sign a raw message with DKIM and prepend the signature header.
@@ -71,12 +118,14 @@ class DkimSigner:
         Args:
             raw_message: Raw RFC 822 message bytes.
             sender: Envelope sender address (used to determine domain).
-            selector: DKIM selector (default: "default").
+            selector: DKIM selector override.  When ``None`` the active
+                DB key's selector is used, falling back to ``"default"``.
             session_id: For structured logging.
 
         Returns:
             The message with DKIM-Signature header prepended.
-            If signing fails or no key is available, returns the original message.
+            If signing fails or no key is available, returns the original
+            message unchanged.
         """
         if not sender or "@" not in sender:
             return raw_message
@@ -84,20 +133,36 @@ class DkimSigner:
         domain = sender.rsplit("@", 1)[1].lower()
         extra = {"session_id": session_id}
 
-        # Load private key
-        private_key = self._load_key(domain, selector)
+        # Try DB key first, then file fallback
+        resolved_selector: str
+        private_key: rsa.RSAPrivateKey | None = None
+
+        if selector is None:
+            # Attempt DB-based key resolution
+            private_key, resolved_selector = await self._load_db_key(domain)
+            if private_key is None:
+                # Fall back to file-based key with default selector
+                resolved_selector = DEFAULT_SELECTOR
+                private_key = self._load_file_key(domain, resolved_selector)
+        else:
+            resolved_selector = selector
+            # Try DB first with explicit selector, then file
+            private_key, _ = await self._load_db_key(domain, selector_hint=selector)
+            if private_key is None:
+                private_key = self._load_file_key(domain, selector)
+
         if private_key is None:
             logger.warning(
-                "No DKIM key for domain %s (selector=%s), skipping signing",
+                "No DKIM key for domain %s, skipping signing",
                 domain,
-                selector,
                 extra=extra,
             )
             return raw_message
 
         try:
-            signature_header = self._create_signature(raw_message, domain, selector, private_key)
-            # Prepend DKIM-Signature to the message
+            signature_header = self._create_signature(
+                raw_message, domain, resolved_selector, private_key
+            )
             return signature_header.encode("utf-8") + raw_message
         except Exception as exc:
             logger.exception(
@@ -108,12 +173,96 @@ class DkimSigner:
             )
             return raw_message
 
-    def _load_key(self, domain: str, selector: str) -> rsa.RSAPrivateKey | None:
-        """Load an RSA private key from PEM file, with caching."""
+    def invalidate_cache(self, domain: str) -> None:
+        """Remove cached DB key for a domain (called on rotation events)."""
+        removed = self._db_key_cache.pop(domain, None)
+        if removed:
+            logger.info("Invalidated DKIM key cache for domain=%s", domain)
+
+    # ------------------------------------------------------------------
+    # DB-based key loading
+    # ------------------------------------------------------------------
+
+    async def _load_db_key(
+        self,
+        domain: str,
+        *,
+        selector_hint: str | None = None,
+    ) -> tuple[rsa.RSAPrivateKey | None, str]:
+        """Load the active DKIM key for *domain* from the database.
+
+        Returns ``(private_key, selector)`` on success or
+        ``(None, "")`` when unavailable.
+
+        Uses an in-memory TTL cache to avoid repeated DB queries.
+        """
+        # Check cache first (only when no explicit selector hint)
+        if selector_hint is None and domain in self._db_key_cache:
+            cached = self._db_key_cache[domain]
+            if not cached.is_expired():
+                return cached.private_key, cached.selector
+
+        if self._session_factory is None or self._fernet is None:
+            return None, ""
+
+        try:
+            from mail_common.models.dkim_key import DkimKey
+            from mail_common.models.domain import Domain
+
+            async with self._session_factory() as session:
+                # Find the active key for this domain
+                stmt = (
+                    select(DkimKey)
+                    .join(Domain, DkimKey.domain_id == Domain.id)
+                    .where(
+                        Domain.name == domain,
+                        DkimKey.is_active.is_(True),
+                    )
+                )
+                if selector_hint is not None:
+                    stmt = stmt.where(DkimKey.selector == selector_hint)
+                stmt = stmt.limit(1)
+
+                result = await session.execute(stmt)
+                dkim_key = result.scalar_one_or_none()
+
+                if dkim_key is None:
+                    return None, ""
+
+                # Decrypt private key
+                decrypted_pem = self._fernet.decrypt(dkim_key.private_key_pem.encode("utf-8"))
+                private_key = serialization.load_pem_private_key(decrypted_pem, password=None)
+                if not isinstance(private_key, rsa.RSAPrivateKey):
+                    logger.error(
+                        "DB DKIM key for %s (selector=%s) is not RSA",
+                        domain,
+                        dkim_key.selector,
+                    )
+                    return None, ""
+
+                # Cache the result
+                self._db_key_cache[domain] = _CachedKey(private_key, dkim_key.selector)
+                logger.info(
+                    "Loaded DKIM key from DB for %s (selector=%s)",
+                    domain,
+                    dkim_key.selector,
+                )
+                return private_key, dkim_key.selector
+
+        except Exception as exc:
+            logger.error("Failed to load DKIM key from DB for %s: %s", domain, exc)
+            return None, ""
+
+    # ------------------------------------------------------------------
+    # File-based key loading (fallback)
+    # ------------------------------------------------------------------
+
+    def _load_file_key(self, domain: str, selector: str) -> rsa.RSAPrivateKey | None:
+        """Load an RSA private key from a PEM file, with caching."""
         cache_key = f"{domain}/{selector}"
 
-        if cache_key in self._key_cache:
-            return self._key_cache[cache_key]
+        if cache_key in self._file_key_cache:
+            return self._file_key_cache[cache_key]
 
         key_path = self._keys_dir / domain / f"{selector}.pem"
         if not key_path.exists():
@@ -125,8 +274,12 @@ class DkimSigner:
             if not isinstance(private_key, rsa.RSAPrivateKey):
                 logger.error("DKIM key at %s is not an RSA key", key_path)
                 return None
-            self._key_cache[cache_key] = private_key
-            logger.info("Loaded DKIM key for %s (selector=%s)", domain, selector)
+            self._file_key_cache[cache_key] = private_key
+            logger.info(
+                "Loaded DKIM key from file for %s (selector=%s)",
+                domain,
+                selector,
+            )
             return private_key
         except Exception as exc:
             logger.error("Failed to load DKIM key from %s: %s", key_path, exc)

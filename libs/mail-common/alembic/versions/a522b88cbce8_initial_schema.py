@@ -90,6 +90,9 @@ def upgrade() -> None:
         sa.Column("spf_verified", sa.Boolean, nullable=False, server_default="false"),
         sa.Column("dkim_verified", sa.Boolean, nullable=False, server_default="false"),
         sa.Column("dmarc_verified", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("ptr_verified", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("mta_sts_verified", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("tls_rpt_verified", sa.Boolean, nullable=False, server_default="false"),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
@@ -286,7 +289,12 @@ def upgrade() -> None:
             "granted_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
     )
-    op.create_unique_constraint("uq_user_role_scope", "user_roles", ["user_id", "role_id", "scope"])
+    op.create_index(
+        "uq_user_role_scope",
+        "user_roles",
+        ["user_id", "role_id", sa.text("COALESCE(scope::text, '')")],
+        unique=True,
+    )
     op.create_index("ix_user_roles_user_id", "user_roles", ["user_id"])
     op.create_index("ix_user_roles_role_id", "user_roles", ["role_id"])
 
@@ -420,8 +428,101 @@ def upgrade() -> None:
     )
     op.create_index("ix_outbound_status_retry", "outbound_messages", ["status", "next_retry_at"])
 
+    # --- certificates ---
+    op.create_table(
+        "certificates",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("domain", sa.String(255), nullable=False),
+        sa.Column("fullchain_pem", sa.Text, nullable=False),
+        sa.Column("privkey_pem", sa.Text, nullable=False),
+        sa.Column("issuer", sa.String(50), nullable=False),
+        sa.Column("not_before", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("not_after", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("is_active", sa.Boolean, nullable=False, server_default="true"),
+        sa.Column("auto_renew", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("acme_account_key", sa.Text, nullable=True),
+        sa.Column("renewed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+    )
+    op.create_index("ix_certificates_domain", "certificates", ["domain"])
+
+    # --- acme_challenges ---
+    op.create_table(
+        "acme_challenges",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "certificate_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("certificates.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("token", sa.String(255), nullable=False),
+        sa.Column("key_authorization", sa.Text, nullable=False),
+        sa.Column("status", sa.String(20), nullable=False, server_default="pending"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+    )
+    op.create_index("ix_acme_challenges_token", "acme_challenges", ["token"])
+
+    # --- dkim_keys ---
+    op.create_table(
+        "dkim_keys",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "domain_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("domains.id", ondelete="CASCADE"),
+            nullable=False,
+        ),
+        sa.Column("selector", sa.String(255), nullable=False),
+        sa.Column("private_key_pem", sa.Text, nullable=False),
+        sa.Column("public_key_dns", sa.Text, nullable=False),
+        sa.Column("is_active", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column("rotated_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.UniqueConstraint("domain_id", "selector", name="uq_dkim_keys_domain_selector"),
+    )
+
+    # --- tls_report_entries ---
+    op.create_table(
+        "tls_report_entries",
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column("recipient_domain", sa.String(255), nullable=False),
+        sa.Column("policy_type", sa.String(50), nullable=False),
+        sa.Column("policy_string", postgresql.JSON, nullable=False, server_default="[]"),
+        sa.Column("policy_domain", sa.String(255), nullable=False),
+        sa.Column("mx_host", sa.String(255), nullable=False),
+        sa.Column("result_type", sa.String(100), nullable=False),
+        sa.Column("sending_mta_ip", sa.String(45), nullable=False),
+        sa.Column("receiving_mx", sa.String(255), nullable=False),
+        sa.Column("receiving_ip", sa.String(45), nullable=True),
+        sa.Column("failure_reason", sa.String(500), nullable=True),
+        sa.Column("is_success", sa.Boolean, nullable=False, server_default="false"),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+    )
+    op.create_index("ix_tls_report_entries_recipient_domain", "tls_report_entries", ["recipient_domain"])
+    op.create_index("ix_tls_report_entries_created_at", "tls_report_entries", ["created_at"])
+
 
 def downgrade() -> None:
+    op.drop_table("tls_report_entries")
+    op.drop_table("dkim_keys")
+    op.drop_table("acme_challenges")
+    op.drop_table("certificates")
     op.drop_table("outbound_messages")
     op.drop_table("imap_folder_messages")
     op.drop_table("imap_folders")

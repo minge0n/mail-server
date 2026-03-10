@@ -15,6 +15,7 @@ import logging
 import uuid
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -268,7 +269,7 @@ async def create_policy(
     user: dict[str, Any] = Depends(require_dashboard_access),
 ) -> Policy:
     """Create a new policy with a validated policy document."""
-    from auth_service.rbac.validator import validate_policy_document
+    from mail_common.schemas.policy_validator import validate_policy_document
 
     # Check name conflict
     existing = await session.execute(select(Policy).where(Policy.name == body.name))
@@ -326,7 +327,7 @@ async def update_policy(
     user: dict[str, Any] = Depends(require_dashboard_access),
 ) -> Policy:
     """Update a policy. System policies cannot be modified."""
-    from auth_service.rbac.validator import validate_policy_document
+    from mail_common.schemas.policy_validator import validate_policy_document
 
     result = await session.execute(select(Policy).where(Policy.id == policy_id))
     policy = result.scalar_one_or_none()
@@ -532,27 +533,30 @@ async def simulate_rbac(
 ) -> RbacSimulateResponse:
     """Simulate an RBAC permission check for a given user/action/resource.
 
-    Useful for testing and debugging policy configurations.
+    Proxies to the auth service's /internal/simulate endpoint which runs
+    the PolicyEngine and returns full decision detail.
     """
-    from auth_service.rbac.engine import PolicyEngine
+    auth_url = request.app.state.settings.auth_service_url
 
-    engine = PolicyEngine(
-        session_factory=request.app.state.session_factory,
-        redis=request.app.state.redis,
-    )
-
-    decision = await engine.evaluate_detailed(
-        user_id=body.user_id,
-        action=body.action,
-        resource=body.resource,
-    )
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(
+            f"{auth_url}/internal/simulate",
+            json={
+                "user_id": str(body.user_id),
+                "action": body.action,
+                "resource": body.resource,
+            },
+            timeout=10.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
 
     return RbacSimulateResponse(
-        allowed=decision.allowed,
-        reason=decision.reason,
-        matched_statement=decision.matched_statement,
-        matched_policy=decision.matched_policy,
-        matched_role=decision.matched_role,
+        allowed=data["allowed"],
+        reason=data["reason"],
+        matched_statement=data.get("matched_statement"),
+        matched_policy=data.get("matched_policy"),
+        matched_role=data.get("matched_role"),
     )
 
 
@@ -586,25 +590,27 @@ async def internal_check_permission(
 ) -> InternalCheckPermissionResponse:
     """Internal endpoint for SMTP/IMAP services to check RBAC permissions.
 
+    Proxies to the auth service's /internal/check-permission endpoint.
     This endpoint does NOT require dashboard authentication (internal network only).
-    It is called by smtp-inbound/outbound and imap services.
     """
-    from auth_service.rbac.engine import PolicyEngine
+    auth_url = request.app.state.settings.auth_service_url
 
-    engine = PolicyEngine(
-        session_factory=request.app.state.session_factory,
-        redis=request.app.state.redis,
-    )
-
-    decision = await engine.evaluate_detailed(
-        user_id=body.user_id,
-        action=body.action,
-        resource=body.resource,
-    )
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(
+            f"{auth_url}/internal/check-permission",
+            json={
+                "user_id": str(body.user_id),
+                "action": body.action,
+                "resource": body.resource,
+            },
+            timeout=10.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
 
     return InternalCheckPermissionResponse(
-        allowed=decision.allowed,
-        reason=decision.reason,
-        matched_policy=decision.matched_policy,
-        matched_role=decision.matched_role,
+        allowed=data["allowed"],
+        reason=data["reason"],
+        matched_policy=data.get("matched_policy"),
+        matched_role=data.get("matched_role"),
     )

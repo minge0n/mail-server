@@ -1,4 +1,4 @@
-"""Unit tests for smtp_outbound.session — pure functions and enums.
+"""Unit tests for smtp_outbound.session — pure functions, enums, and rate limiting.
 
 Tests:
 - _parse_address(): same cases as inbound (shared logic, independent impl)
@@ -6,9 +6,13 @@ Tests:
 - SmtpOutboundSession._parse_command(): verb+arg, verb only, multi-word
 - SmtpOutboundSession._extract_subject(): Subject header, no Subject, no separator
 - SessionState enum values (8 states)
+- Rate limiting: connection, user, mailbox limits and fail-open behaviour
 """
 
 from __future__ import annotations
+
+import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -309,3 +313,199 @@ class TestNonPipelineable:
     @pytest.mark.unit
     def test_rcpt_is_pipelineable(self) -> None:
         assert "RCPT" not in NON_PIPELINEABLE
+
+
+# =====================================================================
+# Rate limiting
+# =====================================================================
+
+
+def _make_config() -> MagicMock:
+    """Create a minimal mock SmtpOutboundConfig."""
+    cfg = MagicMock()
+    cfg.mail_hostname = "mail.example.com"
+    cfg.smtp_max_message_size = 26_214_400
+    cfg.smtp_max_recipients = 100
+    cfg.submission_host = "0.0.0.0"
+    cfg.submission_port = 587
+    cfg.implicit_tls_port = 465
+    cfg.submission_max_connections = 100
+    cfg.submission_connection_timeout = 300
+    cfg.auth_service_url = "http://auth:8000"
+    return cfg
+
+
+def _make_session(
+    *,
+    rate_limiter: MagicMock | None = None,
+    peer: tuple[str, int] = ("192.168.1.10", 54321),
+) -> SmtpOutboundSession:
+    """Create a SmtpOutboundSession with mocked dependencies."""
+    reader = AsyncMock(spec=asyncio.StreamReader)
+    writer = MagicMock(spec=asyncio.StreamWriter)
+    writer.get_extra_info.return_value = peer
+    writer.write = MagicMock()
+    writer.drain = AsyncMock()
+    writer.is_closing.return_value = False
+    writer.close = MagicMock()
+    writer.wait_closed = AsyncMock()
+
+    session = SmtpOutboundSession(
+        reader=reader,
+        writer=writer,
+        session_id="test-session-001",
+        config=_make_config(),
+        kafka_producer=AsyncMock(),
+        session_factory=MagicMock(),
+        redis=AsyncMock(),
+        ssl_context=None,
+        implicit_tls=True,
+        rate_limiter=rate_limiter,
+    )
+    return session
+
+
+class TestConnectionRateLimit:
+    """Tests for connection-level rate limiting in SmtpOutboundSession."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_connection_rate_exceeded_sends_421(self) -> None:
+        """Over connection limit -> 421 response and session closed."""
+        limiter = MagicMock()
+        limiter.check_rate = AsyncMock(return_value=False)
+
+        session = _make_session(rate_limiter=limiter)
+        result = await session._check_connection_rate()
+
+        assert result is False
+        assert session._closed is True
+        # Verify the 421 response was sent
+        session._writer.write.assert_called()
+        written = session._writer.write.call_args[0][0]
+        assert b"421 4.7.0 Too many connections from your IP" in written
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_connection_rate_allowed(self) -> None:
+        """Under connection limit -> allowed, session not closed."""
+        limiter = MagicMock()
+        limiter.check_rate = AsyncMock(return_value=True)
+
+        session = _make_session(rate_limiter=limiter)
+        result = await session._check_connection_rate()
+
+        assert result is True
+        assert session._closed is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_connection_rate_no_limiter_allows(self) -> None:
+        """No rate limiter (None) -> fail open, connection allowed."""
+        session = _make_session(rate_limiter=None)
+        result = await session._check_connection_rate()
+
+        assert result is True
+        assert session._closed is False
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_connection_rate_redis_error_fails_open(self) -> None:
+        """Rate limiter raises exception -> fail open."""
+        limiter = MagicMock()
+        limiter.check_rate = AsyncMock(side_effect=ConnectionError("Redis down"))
+
+        session = _make_session(rate_limiter=limiter)
+        result = await session._check_connection_rate()
+
+        assert result is True
+        assert session._closed is False
+
+
+class TestMessageRateLimit:
+    """Tests for per-user and per-mailbox message rate limiting."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_user_rate_exceeded_returns_451(self) -> None:
+        """User message rate exceeded -> 451 response."""
+        limiter = MagicMock()
+        # First call is user rate -> denied
+        limiter.check_rate = AsyncMock(return_value=False)
+
+        session = _make_session(rate_limiter=limiter)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result == "451 4.7.1 Too many messages, try again later"
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_mailbox_rate_exceeded_returns_451(self) -> None:
+        """Mailbox message rate exceeded -> 451 response."""
+        limiter = MagicMock()
+        # User rate check passes, mailbox rate check fails
+        limiter.check_rate = AsyncMock(side_effect=[True, False])
+
+        session = _make_session(rate_limiter=limiter)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result == ("451 4.7.1 Too many messages from this mailbox, try again later")
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_under_all_limits_returns_none(self) -> None:
+        """Both user and mailbox under limits -> None (allowed)."""
+        limiter = MagicMock()
+        limiter.check_rate = AsyncMock(return_value=True)
+
+        session = _make_session(rate_limiter=limiter)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_no_limiter_returns_none(self) -> None:
+        """No rate limiter (None) -> fail open."""
+        session = _make_session(rate_limiter=None)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_redis_error_on_user_check_fails_open(self) -> None:
+        """Redis error on user rate check -> fail open, proceed to mailbox."""
+        limiter = MagicMock()
+        # User rate raises, mailbox rate passes
+        limiter.check_rate = AsyncMock(side_effect=[ConnectionError("Redis down"), True])
+
+        session = _make_session(rate_limiter=limiter)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result is None
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_redis_error_on_mailbox_check_fails_open(self) -> None:
+        """Redis error on mailbox rate check -> fail open."""
+        limiter = MagicMock()
+        # User rate passes, mailbox rate raises
+        limiter.check_rate = AsyncMock(side_effect=[True, ConnectionError("Redis down")])
+
+        session = _make_session(rate_limiter=limiter)
+        session._authenticated_user_id = "user-123"
+
+        result = await session._check_message_rates("sender@example.com")
+
+        assert result is None

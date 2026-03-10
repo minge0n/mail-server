@@ -59,6 +59,7 @@ apps/dashboard/dist/
 # Agent artifacts
 task_plan.md
 .reports/
+.claude/worktrees/
 
 # References (local snapshots; avoid committing third-party docs)
 references/docs/_snapshots/

@@ -24,16 +24,50 @@ class Domain(Base, TimestampMixin):
         ForeignKey("mailboxes.id", ondelete="SET NULL"),
         nullable=True,
     )
+    postmaster_mailbox_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("mailboxes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    abuse_mailbox_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("mailboxes.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     mx_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     spf_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     dkim_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     dmarc_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    ptr_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    mta_sts_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    tls_rpt_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Relationships
     mailboxes: Mapped[list["Mailbox"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
         "Mailbox",
         back_populates="domain",
         foreign_keys="Mailbox.domain_id",
+    )
+    postmaster_mailbox: Mapped["Mailbox | None"] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        "Mailbox",
+        foreign_keys=[postmaster_mailbox_id],
+        lazy="joined",
+    )
+    abuse_mailbox: Mapped["Mailbox | None"] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        "Mailbox",
+        foreign_keys=[abuse_mailbox_id],
+        lazy="joined",
+    )
+    dkim_keys: Mapped[list["DkimKey"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        "DkimKey",
+        back_populates="domain",
+        cascade="all, delete-orphan",
+    )
+    dns_override: Mapped["DomainDnsOverride | None"] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        "DomainDnsOverride",
+        back_populates="domain",
+        uselist=False,
+        cascade="all, delete-orphan",
     )
 
     def __repr__(self) -> str:

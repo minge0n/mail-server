@@ -211,7 +211,14 @@ BUILTIN_POLICIES: list[dict[str, Any]] = [
                 {
                     "sid": "AllowOwnMailboxAccess",
                     "effect": "allow",
-                    "actions": ["mail:read", "mail:send", "mail:manage"],
+                    "actions": [
+                        "mail:read",
+                        "mail:send",
+                        "mail:manage",
+                        "mail:history:read",
+                        "mail:delivery-log:read",
+                        "mail:audit:read",
+                    ],
                     "resources": ["mailbox:${own_mailboxes}"],
                 }
             ],
@@ -346,12 +353,24 @@ BUILTIN_ROLES: list[dict[str, Any]] = [
 DEFAULT_CONFIG_SEED: list[dict[str, Any]] = [
     {"namespace": "server", "key": "mode", "value": "both"},
     {"namespace": "server", "key": "hostname", "value": "localhost"},
+    {"namespace": "server", "key": "public_ipv4", "value": ""},
+    {"namespace": "server", "key": "public_ipv6", "value": ""},
     {"namespace": "server", "key": "max_message_size", "value": 26214400},
     {"namespace": "server", "key": "max_recipients", "value": 100},
     {"namespace": "filter", "key": "spam_threshold", "value": 5.0},
     {"namespace": "filter", "key": "quarantine_threshold", "value": 3.0},
     {"namespace": "auth", "key": "local_enabled", "value": True},
     {"namespace": "auth", "key": "oidc_providers", "value": []},
+    # DNS record guide defaults
+    {"namespace": "dns", "key": "dkim_record_type", "value": "cname"},
+    {"namespace": "dns", "key": "spf_extra_includes", "value": []},
+    {"namespace": "dns", "key": "dmarc_policy", "value": "none"},
+    {"namespace": "dns", "key": "dmarc_sp", "value": "none"},
+    {"namespace": "dns", "key": "dmarc_pct", "value": 100},
+    {"namespace": "dns", "key": "dmarc_rua", "value": ""},
+    {"namespace": "dns", "key": "dmarc_ruf", "value": ""},
+    {"namespace": "dns", "key": "mta_sts_mode", "value": "testing"},
+    {"namespace": "dns", "key": "tls_rpt_rua", "value": ""},
 ]
 
 

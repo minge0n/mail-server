@@ -1,33 +1,34 @@
-import { useState, useEffect, useCallback } from "react";
 import {
+  Alert,
+  AlertIcon,
+  Badge,
   Box,
-  Heading,
-  VStack,
-  HStack,
-  Text,
   Button,
-  Switch,
-  Slider,
-  SliderTrack,
-  SliderFilledTrack,
-  SliderThumb,
+  Center,
+  Divider,
   FormControl,
   FormLabel,
+  Heading,
+  HStack,
+  NumberDecrementStepper,
+  NumberIncrementStepper,
   NumberInput,
   NumberInputField,
   NumberInputStepper,
-  NumberIncrementStepper,
-  NumberDecrementStepper,
+  Slider,
+  SliderFilledTrack,
+  SliderThumb,
+  SliderTrack,
   Spinner,
-  Center,
-  Alert,
-  AlertIcon,
-  Divider,
+  Switch,
+  Text,
   useToast,
-  Badge,
+  VStack,
 } from "@chakra-ui/react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfigNamespace, useUpdateConfig } from "@/api/hooks/useConfig";
+import { semanticTokens } from "@/styles/themes.css";
 
 interface FilterConfig {
   name: string;
@@ -49,11 +50,7 @@ export default function Filters() {
   const toast = useToast();
   const updateConfig = useUpdateConfig();
 
-  const {
-    data: filterConfig,
-    isLoading,
-    isError,
-  } = useConfigNamespace("filter");
+  const { data: filterConfig, isLoading, isError } = useConfigNamespace("filter");
 
   const [filters, setFilters] = useState<FilterConfig[]>([]);
   const [spamThreshold, setSpamThreshold] = useState("5.0");
@@ -71,12 +68,8 @@ export default function Filters() {
           })),
         );
       }
-      setSpamThreshold(
-        String(getConfigValue(filterConfig, "spam_threshold", "5.0")),
-      );
-      setQuarantineThreshold(
-        String(getConfigValue(filterConfig, "quarantine_threshold", "3.0")),
-      );
+      setSpamThreshold(String(getConfigValue(filterConfig, "spam_threshold", "5.0")));
+      setQuarantineThreshold(String(getConfigValue(filterConfig, "quarantine_threshold", "3.0")));
     }
   }, [filterConfig]);
 
@@ -98,15 +91,11 @@ export default function Filters() {
   }, [toast, t]);
 
   const toggleFilter = (index: number) => {
-    setFilters((prev) =>
-      prev.map((f, i) => (i === index ? { ...f, enabled: !f.enabled } : f)),
-    );
+    setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, enabled: !f.enabled } : f)));
   };
 
   const setFilterWeight = (index: number, weight: number) => {
-    setFilters((prev) =>
-      prev.map((f, i) => (i === index ? { ...f, weight } : f)),
-    );
+    setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, weight } : f)));
   };
 
   const saveFilters = () => {
@@ -158,28 +147,28 @@ export default function Filters() {
 
       <VStack spacing={8} align="stretch">
         {/* Filter List */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("filters.filterList")}
           </Heading>
           <VStack spacing={4} align="stretch">
             {filters.length === 0 && (
-              <Text color="gray.500">{t("filters.noFilters")}</Text>
+              <Text color={semanticTokens.color.text.muted}>{t("filters.noFilters")}</Text>
             )}
             {filters.map((filter, index) => (
-              <Box
-                key={filter.name}
-                p={4}
-                borderWidth="1px"
-                borderRadius="md"
-              >
+              <Box key={filter.name} p={4} borderWidth="1px" borderRadius="md">
                 <HStack justify="space-between" mb={3}>
                   <HStack spacing={3}>
                     <Text fontWeight="semibold">{filter.name}</Text>
                     <Badge colorScheme={filter.enabled ? "green" : "gray"}>
-                      {filter.enabled
-                        ? t("filters.enabled")
-                        : t("filters.disabled")}
+                      {filter.enabled ? t("filters.enabled") : t("filters.disabled")}
                     </Badge>
                   </HStack>
                   <Switch
@@ -224,7 +213,14 @@ export default function Filters() {
         <Divider />
 
         {/* Threshold Settings */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("filters.thresholds")}
           </Heading>

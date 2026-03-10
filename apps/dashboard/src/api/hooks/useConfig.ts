@@ -18,9 +18,7 @@ export function useConfigNamespace(namespace: string) {
   return useQuery<ConfigEntry[]>({
     queryKey: ["config", namespace],
     queryFn: async () => {
-      const { data } = await client.get<ConfigEntry[]>(
-        `/api/config/${namespace}`,
-      );
+      const { data } = await client.get<ConfigEntry[]>(`/api/config/${namespace}`);
       return data;
     },
     enabled: !!namespace,

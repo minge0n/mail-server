@@ -637,6 +637,9 @@ class TestDomainSchemas:
             spf_verified=False,
             dkim_verified=False,
             dmarc_verified=False,
+            ptr_verified=False,
+            mta_sts_verified=False,
+            tls_rpt_verified=False,
             created_at=_NOW,
             updated_at=_NOW,
         )
@@ -650,6 +653,9 @@ class TestDomainSchemas:
             spf_verified=True,
             dkim_verified=False,
             dmarc_verified=False,
+            ptr_verified=False,
+            mta_sts_verified=False,
+            tls_rpt_verified=False,
         )
         assert dvr.domain == "example.com"
 

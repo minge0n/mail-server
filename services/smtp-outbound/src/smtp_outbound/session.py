@@ -32,6 +32,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from mail_common.models.domain import Domain
 from mail_common.models.message import Message, MessageDirection, MessageStatus
 from mail_common.models.queue import OutboundMessage, OutboundStatus
+from mail_common.rate_limiter import (
+    RateLimiter,
+    SMTP_CONNECTION_LIMIT,
+    SMTP_CONNECTION_WINDOW,
+    SMTP_MAILBOX_MESSAGE_LIMIT,
+    SMTP_MAILBOX_MESSAGE_WINDOW,
+    SMTP_USER_MESSAGE_LIMIT,
+    SMTP_USER_MESSAGE_WINDOW,
+    _smtp_ip_connections_key,
+    _smtp_mailbox_messages_key,
+    _smtp_user_messages_key,
+)
 
 if TYPE_CHECKING:
     from smtp_outbound.main import SmtpOutboundConfig
@@ -106,6 +118,7 @@ class SmtpOutboundSession:
         ssl_context: ssl.SSLContext | None = None,
         *,
         implicit_tls: bool = False,
+        rate_limiter: RateLimiter | None = None,
     ) -> None:
         self._reader = reader
         self._writer = writer
@@ -116,6 +129,7 @@ class SmtpOutboundSession:
         self._redis = redis
         self._ssl_context = ssl_context
         self._implicit_tls = implicit_tls
+        self._rate_limiter = rate_limiter
 
         # TLS is already active on port 465 (implicit TLS)
         self._tls_active = implicit_tls
@@ -142,6 +156,10 @@ class SmtpOutboundSession:
 
     async def run(self) -> None:
         """Send the banner and process commands until QUIT or disconnect."""
+        # Connection-level rate check before sending the greeting
+        if not await self._check_connection_rate():
+            return
+
         await self._send(f"220 {self._config.mail_hostname} ESMTP")
 
         while not self._closed:
@@ -524,6 +542,11 @@ class SmtpOutboundSession:
             )
             return f"550 5.7.1 Not authorized to send from <{address}>"
 
+        # Rate limit check: per-user and per-mailbox message rates
+        rate_error = await self._check_message_rates(address)
+        if rate_error is not None:
+            return rate_error
+
         self._mail_from = address
         self._state = SessionState.MAIL
 
@@ -817,6 +840,115 @@ class SmtpOutboundSession:
 
     async def _handle_vrfy(self, _argument: str) -> str:
         return "252 2.5.2 Cannot verify user; try RCPT TO"
+
+    # ------------------------------------------------------------------
+    # Rate limiting
+    # ------------------------------------------------------------------
+
+    async def _check_connection_rate(self) -> bool:
+        """Check per-IP connection rate limit.
+
+        Returns True if the connection is allowed. On rate limit exceeded,
+        sends a 421 response and closes the connection. If the rate limiter
+        is unavailable (None or Redis error), fails open (allows).
+        """
+        if self._rate_limiter is None:
+            return True
+
+        peer_ip = self._peer[0] if self._peer else "unknown"
+
+        try:
+            allowed = await self._rate_limiter.check_rate(
+                _smtp_ip_connections_key(peer_ip),
+                SMTP_CONNECTION_LIMIT,
+                SMTP_CONNECTION_WINDOW,
+            )
+        except Exception:
+            logger.warning(
+                "Rate limiter unavailable for connection check, failing open",
+                extra={"session_id": self.session_id, "peer_ip": peer_ip},
+            )
+            return True
+
+        if not allowed:
+            logger.warning(
+                "Connection rate limit exceeded for IP %s",
+                peer_ip,
+                extra={"session_id": self.session_id},
+            )
+            await self._send("421 4.7.0 Too many connections from your IP")
+            self._closed = True
+            return False
+
+        return True
+
+    async def _check_message_rates(self, from_address: str) -> str | None:
+        """Check per-user and per-mailbox message rate limits.
+
+        Returns an SMTP error string if a rate limit is exceeded,
+        or None if allowed. Fails open if rate limiter is unavailable.
+
+        Args:
+            from_address: The MAIL FROM address being checked.
+
+        Returns:
+            SMTP error response string, or None if within limits.
+        """
+        if self._rate_limiter is None:
+            return None
+
+        # Per-user message rate
+        if self._authenticated_user_id:
+            try:
+                user_allowed = await self._rate_limiter.check_rate(
+                    _smtp_user_messages_key(self._authenticated_user_id),
+                    SMTP_USER_MESSAGE_LIMIT,
+                    SMTP_USER_MESSAGE_WINDOW,
+                )
+            except Exception:
+                logger.warning(
+                    "Rate limiter unavailable for user rate check, failing open",
+                    extra={
+                        "session_id": self.session_id,
+                        "user_id": self._authenticated_user_id,
+                    },
+                )
+                user_allowed = True
+
+            if not user_allowed:
+                logger.warning(
+                    "User message rate limit exceeded for user %s",
+                    self._authenticated_user_id,
+                    extra={"session_id": self.session_id},
+                )
+                return "451 4.7.1 Too many messages, try again later"
+
+        # Per-mailbox message rate
+        try:
+            mailbox_allowed = await self._rate_limiter.check_rate(
+                _smtp_mailbox_messages_key(from_address),
+                SMTP_MAILBOX_MESSAGE_LIMIT,
+                SMTP_MAILBOX_MESSAGE_WINDOW,
+            )
+        except Exception:
+            logger.warning(
+                "Rate limiter unavailable for mailbox rate check, failing open",
+                extra={
+                    "session_id": self.session_id,
+                    "from_address": from_address,
+                },
+            )
+            mailbox_allowed = True
+
+        if not mailbox_allowed:
+            logger.warning(
+                "Mailbox message rate limit exceeded for %s",
+                from_address,
+                extra={"session_id": self.session_id},
+            )
+            return "451 4.7.1 Too many messages from this mailbox, try again later"
+
+        return None
 
     # ------------------------------------------------------------------
     # Transaction state

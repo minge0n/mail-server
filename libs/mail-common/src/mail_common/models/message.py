@@ -61,16 +61,22 @@ class Message(Base):
     raw: Mapped[bytes] = mapped_column(__import__("sqlalchemy").LargeBinary, nullable=False)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     direction: Mapped[MessageDirection] = mapped_column(
-        Enum(MessageDirection, name="message_direction"), nullable=False
+        Enum(
+            MessageDirection,
+            name="message_direction",
+            values_callable=lambda e: [x.value for x in e],
+        ),
+        nullable=False,
     )
     status: Mapped[MessageStatus] = mapped_column(
-        Enum(MessageStatus, name="message_status"),
+        Enum(MessageStatus, name="message_status", values_callable=lambda e: [x.value for x in e]),
         default=MessageStatus.RECEIVED,
         nullable=False,
     )
     spam_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     spam_action: Mapped[SpamAction | None] = mapped_column(
-        Enum(SpamAction, name="spam_action"), nullable=True
+        Enum(SpamAction, name="spam_action", values_callable=lambda e: [x.value for x in e]),
+        nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

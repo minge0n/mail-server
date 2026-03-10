@@ -1,49 +1,47 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  VStack,
-  HStack,
-  Text,
+  Alert,
+  AlertDescription,
+  AlertIcon,
   Badge,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
+  Box,
   Button,
-  Input,
+  Center,
   Checkbox,
+  Code,
+  Divider,
   FormControl,
   FormLabel,
-  Spinner,
-  Center,
-  Alert,
-  AlertIcon,
-  AlertDescription,
-  Code,
-  useClipboard,
-  Divider,
-  useDisclosure,
+  Heading,
+  HStack,
+  Input,
   Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
   ModalBody,
+  ModalContent,
   ModalFooter,
+  ModalHeader,
+  ModalOverlay,
+  Spinner,
+  Table,
+  Tbody,
+  Td,
+  Text,
+  Th,
+  Thead,
+  Tr,
+  useClipboard,
+  useDisclosure,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useCurrentUser } from "@/api/hooks/useAuth";
-import {
-  useApiKeys,
-  useCreateApiKey,
-  useRevokeApiKey,
-} from "@/api/hooks/useApiKeys";
+import { useLoaderData } from "react-router";
+import { useApiKeys, useCreateApiKey, useRevokeApiKey } from "@/api/hooks/useApiKeys";
+import type { CurrentUser } from "@/api/hooks/useAuth";
+import { semanticTokens } from "@/styles/themes.css";
 
 export default function Profile() {
   const { t } = useTranslation();
-  const { data: user, isLoading: userLoading } = useCurrentUser();
+  const { user } = useLoaderData() as { user: CurrentUser };
   const { data: apiKeys, isLoading: keysLoading } = useApiKeys();
   const createKey = useCreateApiKey();
   const revokeKey = useRevokeApiKey();
@@ -95,7 +93,7 @@ export default function Profile() {
     }
   };
 
-  if (userLoading || keysLoading) {
+  if (keysLoading) {
     return (
       <Center py={10}>
         <Spinner size="xl" />
@@ -111,7 +109,14 @@ export default function Profile() {
 
       <VStack spacing={8} align="stretch">
         {/* User Info */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <VStack align="start" spacing={3}>
             <HStack>
               <Text fontWeight="semibold">{t("profile.email")}:</Text>
@@ -133,7 +138,14 @@ export default function Profile() {
         <Divider />
 
         {/* API Keys */}
-        <Box bg="white" p={6} borderRadius="lg" boxShadow="sm">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          p={6}
+          borderRadius="lg"
+          boxShadow="sm"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Heading size="md" mb={4}>
             {t("profile.apiKeys")}
           </Heading>
@@ -143,9 +155,7 @@ export default function Profile() {
             <Alert status="warning" mb={4} borderRadius="md">
               <AlertIcon />
               <Box flex={1}>
-                <AlertDescription>
-                  {t("profile.rawKeyWarning")}
-                </AlertDescription>
+                <AlertDescription>{t("profile.rawKeyWarning")}</AlertDescription>
                 <HStack mt={2}>
                   <Code p={2} fontSize="sm" wordBreak="break-all">
                     {rawKey}
@@ -186,9 +196,7 @@ export default function Profile() {
                     </Td>
                     <Td>
                       <Badge colorScheme={key.is_active ? "green" : "gray"}>
-                        {key.is_active
-                          ? t("profile.active")
-                          : t("profile.inactive")}
+                        {key.is_active ? t("profile.active") : t("profile.inactive")}
                       </Badge>
                     </Td>
                     <Td>
@@ -243,11 +251,7 @@ export default function Profile() {
               <FormLabel>
                 {t("profile.expiresAt")} ({t("profile.noExpiry")})
               </FormLabel>
-              <Input
-                type="date"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-              />
+              <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
             </FormControl>
             <Button
               colorScheme="brand"
@@ -272,11 +276,7 @@ export default function Profile() {
             <Button mr={3} onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              colorScheme="red"
-              onClick={handleRevoke}
-              isLoading={revokeKey.isPending}
-            >
+            <Button colorScheme="red" onClick={handleRevoke} isLoading={revokeKey.isPending}>
               {t("profile.revoke")}
             </Button>
           </ModalFooter>

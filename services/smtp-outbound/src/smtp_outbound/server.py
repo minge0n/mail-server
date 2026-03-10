@@ -16,6 +16,7 @@ import redis.asyncio as aioredis
 from aiokafka import AIOKafkaProducer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from mail_common.rate_limiter import RateLimiter
 from mail_common.security.tls import create_server_ssl_context
 from smtp_outbound.session import SmtpOutboundSession
 
@@ -46,6 +47,7 @@ class SubmissionServer:
         self._kafka_producer = kafka_producer
         self._session_factory = session_factory
         self._redis = redis
+        self._rate_limiter = RateLimiter(redis)
 
         self._server_587: asyncio.Server | None = None
         self._server_465: asyncio.Server | None = None
@@ -171,6 +173,7 @@ class SubmissionServer:
                 redis=self._redis,
                 ssl_context=self._ssl_context,
                 implicit_tls=implicit_tls,
+                rate_limiter=self._rate_limiter,
             )
             self._active_sessions[session_id] = session
 

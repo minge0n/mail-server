@@ -10,7 +10,7 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mail"]
+      test: ["CMD-SHELL", "pg_isready -U mail -d mailserver"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -28,22 +28,23 @@ services:
       retries: 5
 
   kafka:
-    image: bitnami/kafka:3.7
+    image: apache/kafka:3.7.0
     restart: unless-stopped
     environment:
-      KAFKA_CFG_NODE_ID: 1
-      KAFKA_CFG_PROCESS_ROLES: broker,controller
-      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_KRAFT_CLUSTER_ID: ${KAFKA_KRAFT_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qg}
-      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
-      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      CLUSTER_ID: ${KAFKA_KRAFT_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qg}
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
     volumes:
-      - kafka-data:/bitnami/kafka
+      - kafka-data:/tmp/kraft-combined-logs
     healthcheck:
-      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list"]
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
       interval: 15s
       timeout: 10s
       retries: 5
@@ -53,6 +54,8 @@ services:
     build:
       context: .
       dockerfile: services/auth/Dockerfile
+      target: runtime
+    working_dir: /app/libs/mail-common
     command: alembic upgrade head
     depends_on:
       postgres:
@@ -65,6 +68,7 @@ services:
     build:
       context: .
       dockerfile: services/smtp-inbound/Dockerfile
+      target: runtime
     restart: unless-stopped
     ports:
       - "25:25"
@@ -95,6 +99,7 @@ services:
     build:
       context: .
       dockerfile: services/smtp-outbound/Dockerfile
+      target: runtime
     restart: unless-stopped
     ports:
       - "587:587"
@@ -131,6 +136,7 @@ services:
     build:
       context: .
       dockerfile: services/imap/Dockerfile
+      target: runtime
     restart: unless-stopped
     ports:
       - "993:993"
@@ -158,6 +164,7 @@ services:
     build:
       context: .
       dockerfile: services/auth/Dockerfile
+      target: runtime
     restart: unless-stopped
     expose:
       - "8081"
@@ -166,12 +173,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql+asyncpg://mail:${POSTGRES_PASSWORD}@postgres/mailserver
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_PRIVATE_KEY_PATH: /certs/jwt-private.pem
       JWT_PUBLIC_KEY_PATH: /certs/jwt-public.pem
+      MAIL_ADMIN_EMAIL: ${MAIL_ADMIN_EMAIL}
+      MAIL_ADMIN_PASSWORD: ${MAIL_ADMIN_PASSWORD}
+    volumes:
+      - ./certs:/certs:rw
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
       interval: 30s
@@ -182,6 +195,7 @@ services:
     build:
       context: .
       dockerfile: services/filter/Dockerfile
+      target: runtime
     restart: unless-stopped
     depends_on:
       postgres:
@@ -208,9 +222,11 @@ services:
     build:
       context: .
       dockerfile: services/api/Dockerfile
+      target: runtime
     restart: unless-stopped
     ports:
       - "8080:8080"
+      - "80:80"    # ACME HTTP-01 challenge (/.well-known/acme-challenge)
     depends_on:
       auth:
         condition: service_healthy
@@ -220,6 +236,8 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth:8081
       DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
+    volumes:
+      - ./certs:/certs:rw    # Read-write for ACME cert provisioning
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
       interval: 30s
@@ -228,8 +246,8 @@ services:
 
   dashboard:
     build:
-      context: .
-      dockerfile: apps/dashboard/Dockerfile
+      context: apps/dashboard
+      dockerfile: Dockerfile
       args:
         VITE_API_URL: /api
     restart: unless-stopped
@@ -239,7 +257,7 @@ services:
       api:
         condition: service_started
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO /dev/null http://localhost:80 || exit 1"]
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:80 || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3

@@ -29,7 +29,7 @@ from mail_common.models import (
     UserRole,
 )
 from mail_common.models.mailbox import MailboxType
-from mail_common.models.user import UserStatus
+from mail_common.models.user import AuthProviderLink, ProviderType, UserStatus
 from mail_common.schemas.user import (
     AliasResponse,
     AuthProviderInfo,
@@ -319,3 +319,41 @@ async def reset_password(
     await session.flush()
 
     logger.info("Password reset for user %s (%s)", target_user.username, user_id)
+
+
+@router.delete("/{user_id}/auth-providers/{provider_name}", status_code=204)
+async def unlink_auth_provider(
+    user_id: uuid.UUID,
+    provider_name: str,
+    session: AsyncSession = Depends(get_session),
+    user: dict[str, Any] = Depends(require_dashboard_access),
+) -> None:
+    """Unlink an OIDC auth provider from a user (admin action).
+
+    Only OIDC provider links can be removed. Local provider links
+    are not removable through this endpoint.
+    """
+    result = await session.execute(
+        select(AuthProviderLink).where(
+            AuthProviderLink.user_id == user_id,
+            AuthProviderLink.provider_name == provider_name,
+            AuthProviderLink.provider_type == ProviderType.OIDC,
+        )
+    )
+    link = result.scalar_one_or_none()
+
+    if link is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"OIDC provider link '{provider_name}' not found for this user",
+        )
+
+    await session.delete(link)
+    await session.flush()
+
+    logger.info(
+        "OIDC provider '%s' unlinked from user %s by admin %s",
+        provider_name,
+        user_id,
+        user.get("sub"),
+    )

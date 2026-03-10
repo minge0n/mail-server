@@ -1,51 +1,52 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Spinner,
-  Center,
   Alert,
   AlertIcon,
-  HStack,
-  VStack,
-  Text,
-  Input,
-  Textarea,
-  FormControl,
-  FormLabel,
-  useToast,
-  useDisclosure,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Divider,
+  Badge,
+  Box,
+  Button,
+  Center,
   Checkbox,
   CheckboxGroup,
-  Tabs,
-  TabList,
-  TabPanels,
+  Divider,
+  FormControl,
+  FormLabel,
+  Heading,
+  HStack,
+  Input,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
+  Spinner,
   Tab,
+  TabList,
+  Table,
   TabPanel,
+  TabPanels,
+  Tabs,
+  Tbody,
+  Td,
+  Text,
+  Textarea,
+  Th,
+  Thead,
+  Tr,
+  useDisclosure,
+  useToast,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  useRoles,
-  useCreateRole,
-  useUpdateRole,
-  usePolicies,
   type Role,
+  useCreateRole,
+  usePolicies,
+  useRoles,
+  useUpdateRole,
 } from "@/api/hooks/useRbac";
+import { semanticTokens } from "@/styles/themes.css";
 
 export default function Roles() {
   const { t } = useTranslation();
@@ -56,16 +57,8 @@ export default function Roles() {
   const createRole = useCreateRole();
   const updateRole = useUpdateRole();
 
-  const {
-    isOpen: isCreateOpen,
-    onOpen: onCreateOpen,
-    onClose: onCreateClose,
-  } = useDisclosure();
-  const {
-    isOpen: isDetailOpen,
-    onOpen: onDetailOpen,
-    onClose: onDetailClose,
-  } = useDisclosure();
+  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
+  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
 
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
@@ -154,7 +147,14 @@ export default function Roles() {
         </Button>
       </HStack>
 
-      <Box bg="white" borderRadius="lg" boxShadow="sm" overflowX="auto">
+      <Box
+        bg={semanticTokens.color.bg.surface}
+        borderRadius="lg"
+        boxShadow="sm"
+        overflowX="auto"
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
+      >
         <Table>
           <Thead>
             <Tr>
@@ -170,22 +170,16 @@ export default function Roles() {
             {roles?.map((role) => (
               <Tr key={role.id}>
                 <Td fontWeight="medium">{role.name}</Td>
-                <Td fontSize="sm" color="gray.600" maxW="300px" isTruncated>
+                <Td fontSize="sm" color={semanticTokens.color.text.muted} maxW="300px" isTruncated>
                   {role.description}
                 </Td>
                 <Td>
-                  {role.is_system && (
-                    <Badge colorScheme="purple">{t("roles.systemBadge")}</Badge>
-                  )}
+                  {role.is_system && <Badge colorScheme="purple">{t("roles.systemBadge")}</Badge>}
                 </Td>
                 <Td>{role.policies.length}</Td>
                 <Td>{role.user_count}</Td>
                 <Td>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => openDetail(role)}
-                  >
+                  <Button size="xs" variant="outline" onClick={() => openDetail(role)}>
                     {t("roles.detail")}
                   </Button>
                 </Td>
@@ -204,10 +198,7 @@ export default function Roles() {
             <VStack spacing={4}>
               <FormControl isRequired>
                 <FormLabel>{t("roles.name")}</FormLabel>
-                <Input
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                />
+                <Input value={newName} onChange={(e) => setNewName(e.target.value)} />
               </FormControl>
               <FormControl>
                 <FormLabel>{t("roles.description")}</FormLabel>
@@ -279,15 +270,13 @@ export default function Roles() {
                   {/* Policies Tab */}
                   <TabPanel>
                     <VStack align="stretch" spacing={4}>
-                      <Text fontSize="sm" color="gray.600">
+                      <Text fontSize="sm" color={semanticTokens.color.text.muted}>
                         {selectedRole.description}
                       </Text>
                       <Divider />
                       <CheckboxGroup
                         value={editPolicyIds}
-                        onChange={(val) =>
-                          setEditPolicyIds(val as string[])
-                        }
+                        onChange={(val) => setEditPolicyIds(val as string[])}
                       >
                         <VStack align="start" spacing={2}>
                           {allPolicies?.map((policy) => (
@@ -323,7 +312,7 @@ export default function Roles() {
 
                   {/* Users Tab */}
                   <TabPanel>
-                    <Text fontSize="sm" color="gray.500">
+                    <Text fontSize="sm" color={semanticTokens.color.text.muted}>
                       {t("roles.userCount")}: {selectedRole.user_count}
                     </Text>
                   </TabPanel>

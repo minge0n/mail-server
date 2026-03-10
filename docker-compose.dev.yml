@@ -9,8 +9,13 @@ services:
       POSTGRES_PASSWORD: devpassword
 
   redis:
+    command: redis-server --save "" --appendonly no --requirepass change-me
     ports:
       - "6379:6379"
+
+  kafka:
+    ports:
+      - "9092:9092"
 
   smtp-inbound:
     build:
@@ -53,6 +58,8 @@ services:
       context: .
       dockerfile: services/auth/Dockerfile
       target: dev
+    ports:
+      - "8081:8081"
     volumes:
       - ./services/auth/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
@@ -65,6 +72,8 @@ services:
       context: .
       dockerfile: services/filter/Dockerfile
       target: dev
+    ports:
+      - "8082:8082"
     volumes:
       - ./services/filter/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
@@ -77,6 +86,9 @@ services:
       context: .
       dockerfile: services/api/Dockerfile
       target: dev
+    ports:
+      - "8080:8080"
+      - "80:80"
     volumes:
       - ./services/api/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro

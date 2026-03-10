@@ -1,67 +1,68 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Spinner,
-  Center,
   Alert,
   AlertIcon,
-  HStack,
-  VStack,
-  Text,
-  Input,
-  FormControl,
-  FormLabel,
-  Select,
-  useToast,
-  useDisclosure,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalFooter,
-  Progress,
-  Tabs,
-  TabList,
-  TabPanels,
-  Tab,
-  TabPanel,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  NumberIncrementStepper,
-  NumberDecrementStepper,
+  Badge,
+  Box,
+  Button,
+  Center,
   Checkbox,
   CheckboxGroup,
   Divider,
+  FormControl,
+  FormLabel,
+  Heading,
+  HStack,
+  Input,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
+  NumberDecrementStepper,
+  NumberIncrementStepper,
+  NumberInput,
+  NumberInputField,
+  NumberInputStepper,
+  Progress,
+  Select,
+  Spinner,
+  Tab,
+  TabList,
+  Table,
+  TabPanel,
+  TabPanels,
+  Tabs,
+  Tbody,
+  Td,
+  Text,
+  Th,
+  Thead,
+  Tr,
+  useDisclosure,
+  useToast,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useMailboxes,
-  useCreateMailbox,
-  useUpdateMailbox,
-  useDeleteMailbox,
-  useDelegates,
-  useGrantDelegate,
-  useRevokeDelegate,
-  type Mailbox,
-} from "@/api/hooks/useMailboxes";
 import { useDomains } from "@/api/hooks/useDomains";
+import {
+  type Mailbox,
+  useCreateMailbox,
+  useDelegates,
+  useDeleteMailbox,
+  useGrantDelegate,
+  useMailboxes,
+  useRevokeDelegate,
+  useUpdateMailbox,
+} from "@/api/hooks/useMailboxes";
+import { semanticTokens } from "@/styles/themes.css";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(1024));
-  return `${(bytes / Math.pow(1024, i)).toFixed(1)} ${units[i]}`;
+  return `${(bytes / 1024 ** i).toFixed(1)} ${units[i]}`;
 }
 
 function quotaPercent(used: number, total: number): number {
@@ -79,7 +80,7 @@ export default function Mailboxes() {
   const { data, isLoading, isError } = useMailboxes({
     page,
     page_size: 20,
-    type: filterType as "personal" | "shared" | "system" | undefined || undefined,
+    type: (filterType as "personal" | "shared" | "system" | undefined) || undefined,
     domain_id: filterDomain || undefined,
   });
   const { data: domains } = useDomains();
@@ -88,16 +89,8 @@ export default function Mailboxes() {
   const updateMailbox = useUpdateMailbox();
   const deleteMailbox = useDeleteMailbox();
 
-  const {
-    isOpen: isCreateOpen,
-    onOpen: onCreateOpen,
-    onClose: onCreateClose,
-  } = useDisclosure();
-  const {
-    isOpen: isDetailOpen,
-    onOpen: onDetailOpen,
-    onClose: onDetailClose,
-  } = useDisclosure();
+  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
+  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
 
   const [selectedMailbox, setSelectedMailbox] = useState<Mailbox | null>(null);
 
@@ -164,9 +157,7 @@ export default function Mailboxes() {
       { id: selectedMailbox.id, is_active: !selectedMailbox.is_active },
       {
         onSuccess: () => {
-          setSelectedMailbox((prev) =>
-            prev ? { ...prev, is_active: !prev.is_active } : null,
-          );
+          setSelectedMailbox((prev) => (prev ? { ...prev, is_active: !prev.is_active } : null));
           toast({
             title: t("mailboxes.updated"),
             status: "success",
@@ -233,7 +224,6 @@ export default function Mailboxes() {
             setPage(1);
           }}
           maxW="200px"
-          bg="white"
         >
           <option value="personal">{t("mailboxes.personal")}</option>
           <option value="shared">{t("mailboxes.shared")}</option>
@@ -247,7 +237,6 @@ export default function Mailboxes() {
             setPage(1);
           }}
           maxW="200px"
-          bg="white"
         >
           {domains?.map((d) => (
             <option key={d.id} value={d.id}>
@@ -257,7 +246,14 @@ export default function Mailboxes() {
         </Select>
       </HStack>
 
-      <Box bg="white" borderRadius="lg" boxShadow="sm" overflowX="auto">
+      <Box
+        bg={semanticTokens.color.bg.surface}
+        borderRadius="lg"
+        boxShadow="sm"
+        overflowX="auto"
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
+      >
         <Table>
           <Thead>
             <Tr>
@@ -285,7 +281,7 @@ export default function Mailboxes() {
                   <Td>{mb.domain_name}</Td>
                   <Td minW="150px">
                     {mb.quota_bytes === 0 ? (
-                      <Text fontSize="sm" color="gray.400">
+                      <Text fontSize="sm" color={semanticTokens.color.text.muted}>
                         {t("mailboxes.unlimited")}
                       </Text>
                     ) : (
@@ -296,7 +292,7 @@ export default function Mailboxes() {
                           colorScheme={pct > 90 ? "red" : pct > 70 ? "yellow" : "green"}
                           borderRadius="full"
                         />
-                        <Text fontSize="xs" color="gray.500">
+                        <Text fontSize="xs" color={semanticTokens.color.text.muted}>
                           {formatBytes(mb.used_bytes)} / {formatBytes(mb.quota_bytes)}
                         </Text>
                       </VStack>
@@ -304,17 +300,11 @@ export default function Mailboxes() {
                   </Td>
                   <Td>
                     <Badge colorScheme={mb.is_active ? "green" : "gray"}>
-                      {mb.is_active
-                        ? t("mailboxes.active")
-                        : t("mailboxes.inactive")}
+                      {mb.is_active ? t("mailboxes.active") : t("mailboxes.inactive")}
                     </Badge>
                   </Td>
                   <Td>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => openDetail(mb)}
-                    >
+                    <Button size="xs" variant="outline" onClick={() => openDetail(mb)}>
                       {t("mailboxes.detail")}
                     </Button>
                   </Td>
@@ -381,11 +371,7 @@ export default function Mailboxes() {
                 <FormLabel>
                   {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
                 </FormLabel>
-                <NumberInput
-                  value={newQuota}
-                  onChange={setNewQuota}
-                  min={0}
-                >
+                <NumberInput value={newQuota} onChange={setNewQuota} min={0}>
                   <NumberInputField />
                   <NumberInputStepper>
                     <NumberIncrementStepper />
@@ -441,11 +427,7 @@ export default function Mailboxes() {
                         <FormLabel>
                           {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
                         </FormLabel>
-                        <NumberInput
-                          value={editQuota}
-                          onChange={setEditQuota}
-                          min={0}
-                        >
+                        <NumberInput value={editQuota} onChange={setEditQuota} min={0}>
                           <NumberInputField />
                           <NumberInputStepper>
                             <NumberIncrementStepper />
@@ -555,7 +537,7 @@ function DelegationPanel({ mailboxId }: { mailboxId: string }) {
     <VStack align="stretch" spacing={4}>
       {/* Current delegates */}
       {delegates?.length === 0 && (
-        <Text color="gray.500">{t("mailboxes.noDelegates")}</Text>
+        <Text color={semanticTokens.color.text.muted}>{t("mailboxes.noDelegates")}</Text>
       )}
       {delegates?.map((delegate) => (
         <HStack
@@ -601,10 +583,7 @@ function DelegationPanel({ mailboxId }: { mailboxId: string }) {
       </FormControl>
       <FormControl>
         <FormLabel>{t("mailboxes.permissions")}</FormLabel>
-        <CheckboxGroup
-          value={permissions}
-          onChange={(val) => setPermissions(val as string[])}
-        >
+        <CheckboxGroup value={permissions} onChange={(val) => setPermissions(val as string[])}>
           <VStack align="start" spacing={1}>
             {MAIL_PERMISSIONS.map((perm) => (
               <Checkbox key={perm} value={perm}>

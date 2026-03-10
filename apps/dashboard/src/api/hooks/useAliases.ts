@@ -34,9 +34,7 @@ export function useAliases(mailboxId: string | undefined) {
   return useQuery<EmailAlias[]>({
     queryKey: ["aliases", mailboxId],
     queryFn: async () => {
-      const { data } = await client.get<EmailAlias[]>(
-        `/api/mailboxes/${mailboxId}/aliases`,
-      );
+      const { data } = await client.get<EmailAlias[]>(`/api/mailboxes/${mailboxId}/aliases`);
       return data;
     },
     enabled: !!mailboxId,
@@ -47,14 +45,10 @@ export function useCreateAlias() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async ({
-      mailboxId,
-      address,
-    }: CreateAliasPayload): Promise<EmailAlias> => {
-      const { data } = await client.post<EmailAlias>(
-        `/api/mailboxes/${mailboxId}/aliases`,
-        { address },
-      );
+    mutationFn: async ({ mailboxId, address }: CreateAliasPayload): Promise<EmailAlias> => {
+      const { data } = await client.post<EmailAlias>(`/api/mailboxes/${mailboxId}/aliases`, {
+        address,
+      });
       return data;
     },
     onSuccess: (_data, variables) => {
@@ -84,10 +78,9 @@ export function useResolveAlias(address: string) {
   return useQuery<AliasResolution>({
     queryKey: ["aliases", "resolve", address],
     queryFn: async () => {
-      const { data } = await client.get<AliasResolution>(
-        "/api/aliases/resolve",
-        { params: { address } },
-      );
+      const { data } = await client.get<AliasResolution>("/api/aliases/resolve", {
+        params: { address },
+      });
       return data;
     },
     enabled: address.length > 0 && address.includes("@"),

@@ -3,13 +3,17 @@
 Tests:
 - _extract_code(): "250 OK" -> 250, "550 Not found" -> 550, short/empty strings
 - _MxRecord ordering by priority
+- MTA-STS integration: enforce/testing/none mode behavior
 """
 
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 
-from smtp_outbound.direct import _extract_code, _MxRecord
+from mail_common.mta_sts import MtaStsPolicy
+from smtp_outbound.direct import DirectDelivery, _extract_code, _MxRecord, _TlsResult
 
 # =====================================================================
 # _extract_code
@@ -148,3 +152,446 @@ class TestMxRecordOrdering:
         # They should compare as equal since host is compare=False
         assert not (mx_a < mx_z)
         assert not (mx_a > mx_z)
+
+
+# =====================================================================
+# _filter_mx_by_sts
+# =====================================================================
+
+
+class TestFilterMxBySts:
+    """Tests for DirectDelivery._filter_mx_by_sts()."""
+
+    @pytest.mark.unit
+    def test_filters_non_matching_mx(self) -> None:
+        policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="id1",
+        )
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+            _MxRecord(priority=20, host="mx2.other.com"),
+            _MxRecord(priority=30, host="mx3.example.com"),
+        ]
+        filtered = DirectDelivery._filter_mx_by_sts(mx_records, policy, {})
+        assert len(filtered) == 2
+        assert filtered[0].host == "mx1.example.com"
+        assert filtered[1].host == "mx3.example.com"
+
+    @pytest.mark.unit
+    def test_all_matching(self) -> None:
+        policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="id1",
+        )
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+            _MxRecord(priority=20, host="mx2.example.com"),
+        ]
+        filtered = DirectDelivery._filter_mx_by_sts(mx_records, policy, {})
+        assert len(filtered) == 2
+
+    @pytest.mark.unit
+    def test_none_matching(self) -> None:
+        policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="id1",
+        )
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.other.com"),
+            _MxRecord(priority=20, host="mx2.other.com"),
+        ]
+        filtered = DirectDelivery._filter_mx_by_sts(mx_records, policy, {})
+        assert len(filtered) == 0
+
+
+# =====================================================================
+# MTA-STS integration: deliver() behavior
+# =====================================================================
+
+
+def _make_config() -> MagicMock:
+    """Create a mock SmtpOutboundConfig for testing."""
+    config = MagicMock()
+    config.mail_hostname = "outbound.test.local"
+    config.delivery_connect_timeout = 5
+    config.delivery_response_timeout = 5
+    return config
+
+
+class TestMtaStsEnforceMode:
+    """MTA-STS enforce mode: MX filtering and TLS verification."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_enforce_filters_mx_by_policy(self) -> None:
+        """In enforce mode, only MXes matching the policy are tried."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        sts_policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="enforce1",
+        )
+
+        # Two MXes: one matches policy, one doesn't
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+            _MxRecord(priority=20, host="mx2.other.com"),
+        ]
+
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=sts_policy,
+            ),
+            patch.object(
+                delivery,
+                "_deliver_to_mx",
+                new_callable=AsyncMock,
+            ) as mock_deliver,
+        ):
+            from smtp_outbound.direct import DirectDeliveryResult
+
+            mock_deliver.return_value = DirectDeliveryResult(
+                success=True,
+                response_code=250,
+                response_message="250 OK",
+                mx_host="mx1.example.com",
+            )
+
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is True
+            # _deliver_to_mx should only be called with the matching MX
+            assert mock_deliver.await_count == 1
+            call_kwargs = mock_deliver.call_args
+            assert call_kwargs.kwargs.get("mx_host") == "mx1.example.com"
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_enforce_no_matching_mx_returns_error(self) -> None:
+        """In enforce mode, if no MXes match policy → error."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        sts_policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="enforce2",
+        )
+
+        # No matching MXes
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.other.com"),
+        ]
+
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=sts_policy,
+            ),
+        ):
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is False
+            assert "MTA-STS enforce" in (result.error or "")
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_enforce_tls_failure_skips_mx(self) -> None:
+        """In enforce mode, TLS failure on one MX → try next MX."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        sts_policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="enforce3",
+        )
+
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+            _MxRecord(priority=20, host="mx2.example.com"),
+        ]
+
+        from smtp_outbound.direct import DirectDeliveryResult
+
+        # First MX fails TLS, second succeeds
+        deliver_results = [
+            DirectDeliveryResult(
+                success=False,
+                error="MTA-STS enforce: TLS verification failed for MX mx1.example.com",
+                mx_host="mx1.example.com",
+            ),
+            DirectDeliveryResult(
+                success=True,
+                response_code=250,
+                response_message="250 OK",
+                mx_host="mx2.example.com",
+            ),
+        ]
+
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=sts_policy,
+            ),
+            patch.object(
+                delivery,
+                "_deliver_to_mx",
+                new_callable=AsyncMock,
+                side_effect=deliver_results,
+            ),
+        ):
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is True
+            assert result.mx_host == "mx2.example.com"
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_enforce_all_mx_fail_returns_temp_failure(self) -> None:
+        """In enforce mode, all MX TLS failures → temporary failure (defer)."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        sts_policy = MtaStsPolicy(
+            domain="example.com",
+            mode="enforce",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="enforce4",
+        )
+
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+        ]
+
+        from smtp_outbound.direct import DirectDeliveryResult
+
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=sts_policy,
+            ),
+            patch.object(
+                delivery,
+                "_deliver_to_mx",
+                new_callable=AsyncMock,
+                return_value=DirectDeliveryResult(
+                    success=False,
+                    error="MTA-STS enforce: TLS verification failed",
+                    mx_host="mx1.example.com",
+                ),
+            ),
+        ):
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is False
+            assert "MTA-STS enforce" in (result.error or "")
+            # Should be temp failure (450), not permanent
+            assert result.response_code == 450
+
+
+class TestMtaStsTestingMode:
+    """MTA-STS testing mode: attempt verified TLS, fall back on failure."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_testing_tls_failure_proceeds(self) -> None:
+        """In testing mode, TLS failure → proceed with delivery (warning)."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        sts_policy = MtaStsPolicy(
+            domain="example.com",
+            mode="testing",
+            mx_patterns=["*.example.com"],
+            max_age=86400,
+            policy_id="testing1",
+        )
+
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+        ]
+
+        from smtp_outbound.direct import DirectDeliveryResult
+
+        # In testing mode, _deliver_to_mx falls back to opportunistic TLS
+        # and delivery succeeds
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=sts_policy,
+            ),
+            patch.object(
+                delivery,
+                "_deliver_to_mx",
+                new_callable=AsyncMock,
+                return_value=DirectDeliveryResult(
+                    success=True,
+                    response_code=250,
+                    response_message="250 OK",
+                    mx_host="mx1.example.com",
+                ),
+            ),
+        ):
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is True
+
+
+class TestMtaStsNoPolicy:
+    """No MTA-STS policy: existing opportunistic behavior."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_no_policy_opportunistic_delivery(self) -> None:
+        """Without MTA-STS policy, delivery proceeds normally."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        mx_records = [
+            _MxRecord(priority=10, host="mx1.example.com"),
+        ]
+
+        from smtp_outbound.direct import DirectDeliveryResult
+
+        with (
+            patch.object(
+                delivery,
+                "_resolve_mx",
+                new_callable=AsyncMock,
+                return_value=mx_records,
+            ),
+            patch.object(
+                delivery,
+                "_lookup_mta_sts",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+            patch.object(
+                delivery,
+                "_deliver_to_mx",
+                new_callable=AsyncMock,
+                return_value=DirectDeliveryResult(
+                    success=True,
+                    response_code=250,
+                    response_message="250 OK",
+                    mx_host="mx1.example.com",
+                ),
+            ) as mock_deliver,
+        ):
+            result = await delivery.deliver(
+                sender="sender@test.com",
+                recipient="user@example.com",
+                raw_message=b"Subject: test\r\n\r\nBody",
+            )
+
+            assert result.success is True
+            # Verify sts_policy=None was passed to _deliver_to_mx
+            call_kwargs = mock_deliver.call_args
+            assert call_kwargs.kwargs.get("sts_policy") is None
+
+
+class TestAttemptStarttls:
+    """Tests for DirectDelivery._attempt_starttls()."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_starttls_not_advertised(self) -> None:
+        """If STARTTLS not in EHLO response → FAILED."""
+        config = _make_config()
+        delivery = DirectDelivery(config, redis=None)
+
+        reader = AsyncMock()
+        writer = AsyncMock()
+
+        result = await delivery._attempt_starttls(
+            reader=reader,
+            writer=writer,
+            mx_host="mx.example.com",
+            ehlo_resp="250 mx.example.com\r\n250 SIZE 10240000",
+            response_timeout=5,
+            verified=True,
+            extra={},
+        )
+
+        assert result == _TlsResult.FAILED

@@ -19,6 +19,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from filter_service.pipeline import PipelineResult, Verdict
+from mail_common.models.domain import Domain
 from mail_common.models.mailbox import Mailbox
 from mail_common.models.message import (
     ImapFolder,
@@ -288,7 +289,8 @@ async def _resolve_mailbox(
     1. Direct mailbox_id lookup.
     2. mailboxes.address exact match.
     3. email_aliases.alias_address exact match → alias.mailbox_id.
-    4. Domain catch-all (deferred — returns None if not found).
+    4. Postmaster/abuse routing (Domain.postmaster_mailbox_id / abuse_mailbox_id).
+    5. Domain catch-all (deferred — returns None if not found).
     """
     # 1. By mailbox_id
     if mailbox_id_str:
@@ -320,6 +322,34 @@ async def _resolve_mailbox(
         if alias is not None:
             result = await session.execute(select(Mailbox).where(Mailbox.id == alias.mailbox_id))
             return result.scalar_one_or_none()
+
+        # 4. Postmaster/abuse routing
+        if "@" in address:
+            local_part, domain_name = address.lower().rsplit("@", 1)
+            if local_part in ("postmaster", "abuse"):
+                domain_result = await session.execute(
+                    select(Domain).where(
+                        Domain.name == domain_name,
+                        Domain.is_active.is_(True),
+                    )
+                )
+                domain_obj = domain_result.scalar_one_or_none()
+                if domain_obj is not None:
+                    target_id: uuid.UUID | None = None
+                    if local_part == "postmaster":
+                        target_id = domain_obj.postmaster_mailbox_id
+                    elif local_part == "abuse":
+                        target_id = domain_obj.abuse_mailbox_id
+                    if target_id is not None:
+                        mb_result = await session.execute(
+                            select(Mailbox).where(
+                                Mailbox.id == target_id,
+                                Mailbox.is_active.is_(True),
+                            )
+                        )
+                        mb = mb_result.scalar_one_or_none()
+                        if mb is not None:
+                            return mb
 
     return None
 

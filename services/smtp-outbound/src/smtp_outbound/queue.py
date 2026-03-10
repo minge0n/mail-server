@@ -84,7 +84,7 @@ class QueueWorker:
 
         # Delivery engines
         self._relay = RelayDelivery(config) if config.relay_host else None
-        self._direct = DirectDelivery(config)
+        self._direct = DirectDelivery(config, redis=redis)
         self._dkim_signer = DkimSigner(config)
         self._bounce_generator = BounceGenerator(config)
 

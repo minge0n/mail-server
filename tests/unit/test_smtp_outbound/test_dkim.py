@@ -1,4 +1,4 @@
-"""Unit tests for smtp_outbound.dkim_signer — pure functions.
+"""Unit tests for smtp_outbound.dkim_signer — pure functions + DB-based keys.
 
 Tests:
 - DkimSigner._split_message(): CRLFCRLF, LFLF separators, no separator
@@ -7,13 +7,18 @@ Tests:
 - DkimSigner._parse_headers(): normal headers, continuation lines
 - DkimSigner._canonicalize_header_line_relaxed(): lowercase name, unfold,
   WSP reduction
+- DkimSigner._load_db_key(): DB-based key loading + cache
+- DkimSigner.invalidate_cache(): cache invalidation on rotation
 """
 
 from __future__ import annotations
 
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
 
-from smtp_outbound.dkim_signer import DkimSigner
+from smtp_outbound.dkim_signer import DB_KEY_CACHE_TTL, DkimSigner, _CachedKey
 
 # =====================================================================
 # DkimSigner._split_message
@@ -283,3 +288,190 @@ class TestCanonicalizeHeaderLineRelaxed:
         assert "line1" in decoded
         assert "line2" in decoded
         assert "\n " not in decoded
+
+
+# =====================================================================
+# _CachedKey
+# =====================================================================
+
+
+class TestCachedKey:
+    """Tests for the _CachedKey TTL cache entry."""
+
+    @pytest.mark.unit
+    def test_not_expired_within_ttl(self) -> None:
+        """Freshly created cache entry is not expired."""
+        key = MagicMock()
+        cached = _CachedKey(key, "sel1")
+        assert not cached.is_expired()
+
+    @pytest.mark.unit
+    def test_expired_after_ttl(self) -> None:
+        """Cache entry is expired after TTL elapses."""
+        key = MagicMock()
+        cached = _CachedKey(key, "sel1")
+        # Force expiration by backdating loaded_at
+        cached.loaded_at -= DB_KEY_CACHE_TTL + 1
+        assert cached.is_expired()
+
+
+# =====================================================================
+# DkimSigner — DB-based key loading
+# =====================================================================
+
+
+class TestDbKeyLoading:
+    """Tests for DkimSigner._load_db_key() and cache invalidation."""
+
+    @staticmethod
+    def _make_config() -> MagicMock:
+        """Create a mock SmtpOutboundConfig."""
+        config = MagicMock()
+        config.dkim_keys_dir = "/tmp/dkim-test"
+        config.mail_hostname = "mail.example.com"
+        return config
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_load_db_key_returns_key_and_selector(self) -> None:
+        """DB key is loaded, decrypted, and returned with its selector."""
+        from cryptography.fernet import Fernet
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        # Generate a real RSA key for the test
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        private_pem = private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+
+        fernet_key = Fernet.generate_key()
+        fernet = Fernet(fernet_key)
+        encrypted_pem = fernet.encrypt(private_pem).decode("utf-8")
+
+        # Mock DB row
+        mock_dkim_key = MagicMock()
+        mock_dkim_key.selector = "20260305"
+        mock_dkim_key.private_key_pem = encrypted_pem
+
+        # Mock session
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_dkim_key
+
+        mock_session = AsyncMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=False)
+
+        mock_factory = MagicMock(return_value=mock_session)
+
+        config = self._make_config()
+        signer = DkimSigner(config, session_factory=mock_factory)
+        signer._fernet = fernet
+
+        result_key, result_selector = await signer._load_db_key("example.com")
+
+        assert result_key is not None
+        assert result_selector == "20260305"
+        # Should be cached
+        assert "example.com" in signer._db_key_cache
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_load_db_key_cache_hit(self) -> None:
+        """Cached key is returned without DB query."""
+        config = self._make_config()
+        signer = DkimSigner(config, session_factory=MagicMock())
+
+        mock_private_key = MagicMock()
+        cached = _CachedKey(mock_private_key, "cached-sel")
+        signer._db_key_cache["example.com"] = cached
+
+        result_key, result_selector = await signer._load_db_key("example.com")
+
+        assert result_key is mock_private_key
+        assert result_selector == "cached-sel"
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_load_db_key_cache_expired(self) -> None:
+        """Expired cache entry triggers a new DB query."""
+        from cryptography.fernet import Fernet
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        private_pem = private_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+
+        fernet_key = Fernet.generate_key()
+        fernet = Fernet(fernet_key)
+        encrypted_pem = fernet.encrypt(private_pem).decode("utf-8")
+
+        mock_dkim_key = MagicMock()
+        mock_dkim_key.selector = "new-sel"
+        mock_dkim_key.private_key_pem = encrypted_pem
+
+        mock_result = MagicMock()
+        mock_result.scalar_one_or_none.return_value = mock_dkim_key
+
+        mock_session = AsyncMock()
+        mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_session.__aenter__ = AsyncMock(return_value=mock_session)
+        mock_session.__aexit__ = AsyncMock(return_value=False)
+
+        mock_factory = MagicMock(return_value=mock_session)
+
+        config = self._make_config()
+        signer = DkimSigner(config, session_factory=mock_factory)
+        signer._fernet = fernet
+
+        # Put an expired entry in cache
+        old_cached = _CachedKey(MagicMock(), "old-sel")
+        old_cached.loaded_at -= DB_KEY_CACHE_TTL + 100
+        signer._db_key_cache["example.com"] = old_cached
+
+        result_key, result_selector = await signer._load_db_key("example.com")
+
+        assert result_key is not None
+        assert result_selector == "new-sel"
+
+    @pytest.mark.asyncio
+    @pytest.mark.unit
+    async def test_load_db_key_no_session_factory(self) -> None:
+        """Returns (None, '') when session_factory is not configured."""
+        config = self._make_config()
+        signer = DkimSigner(config, session_factory=None)
+
+        result_key, result_selector = await signer._load_db_key("example.com")
+
+        assert result_key is None
+        assert result_selector == ""
+
+    @pytest.mark.unit
+    def test_invalidate_cache(self) -> None:
+        """invalidate_cache() removes the cached key for a domain."""
+        config = self._make_config()
+        signer = DkimSigner(config)
+
+        mock_key = MagicMock()
+        signer._db_key_cache["example.com"] = _CachedKey(mock_key, "sel1")
+        assert "example.com" in signer._db_key_cache
+
+        signer.invalidate_cache("example.com")
+
+        assert "example.com" not in signer._db_key_cache
+
+    @pytest.mark.unit
+    def test_invalidate_cache_nonexistent_domain(self) -> None:
+        """invalidate_cache() is a no-op for a domain not in cache."""
+        config = self._make_config()
+        signer = DkimSigner(config)
+
+        # Should not raise
+        signer.invalidate_cache("nonexistent.com")

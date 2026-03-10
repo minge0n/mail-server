@@ -1,55 +1,51 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-  Badge,
-  Spinner,
-  Center,
   Alert,
   AlertIcon,
-  HStack,
-  VStack,
-  Text,
-  Input,
+  Badge,
+  Box,
+  Button,
+  Center,
+  Divider,
   FormControl,
   FormLabel,
-  Select,
-  useToast,
-  useDisclosure,
+  Heading,
+  HStack,
+  Input,
   Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
   ModalBody,
+  ModalContent,
   ModalFooter,
-  Tabs,
-  TabList,
-  TabPanels,
+  ModalHeader,
+  ModalOverlay,
+  Select,
+  Spinner,
   Tab,
+  TabList,
+  Table,
   TabPanel,
-  Divider,
+  TabPanels,
+  Tabs,
+  Tbody,
+  Td,
+  Text,
+  Th,
+  Thead,
+  Tr,
+  useDisclosure,
+  useToast,
+  VStack,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useAssignRole, useRoles, useUnassignRole, useUserRoles } from "@/api/hooks/useRbac";
 import {
-  useUsers,
-  useCreateUser,
-  useUpdateUser,
-  useResetPassword,
   type User,
+  useCreateUser,
+  useResetPassword,
+  useUpdateUser,
+  useUsers,
 } from "@/api/hooks/useUsers";
-import {
-  useUserRoles,
-  useAssignRole,
-  useUnassignRole,
-  useRoles,
-} from "@/api/hooks/useRbac";
+import { semanticTokens } from "@/styles/themes.css";
 
 export default function Users() {
   const { t } = useTranslation();
@@ -68,16 +64,8 @@ export default function Users() {
   const resetPassword = useResetPassword();
   const { data: allRoles } = useRoles();
 
-  const {
-    isOpen: isCreateOpen,
-    onOpen: onCreateOpen,
-    onClose: onCreateClose,
-  } = useDisclosure();
-  const {
-    isOpen: isDetailOpen,
-    onOpen: onDetailOpen,
-    onClose: onDetailClose,
-  } = useDisclosure();
+  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
+  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
 
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
@@ -90,8 +78,6 @@ export default function Users() {
   // Edit form state
   const [editUsername, setEditUsername] = useState("");
   const [editLang, setEditLang] = useState<"en" | "ko">("en");
-
-
 
   const handleCreate = () => {
     createUser.mutate(
@@ -156,9 +142,7 @@ export default function Users() {
       { id: selectedUser.id, is_active: !selectedUser.is_active },
       {
         onSuccess: () => {
-          setSelectedUser((prev) =>
-            prev ? { ...prev, is_active: !prev.is_active } : null,
-          );
+          setSelectedUser((prev) => (prev ? { ...prev, is_active: !prev.is_active } : null));
           toast({
             title: t("users.updated"),
             status: "success",
@@ -221,11 +205,17 @@ export default function Users() {
             setPage(1);
           }}
           maxW="400px"
-          bg="white"
         />
       </Box>
 
-      <Box bg="white" borderRadius="lg" boxShadow="sm" overflowX="auto">
+      <Box
+        bg={semanticTokens.color.bg.surface}
+        borderRadius="lg"
+        boxShadow="sm"
+        overflowX="auto"
+        borderWidth="1px"
+        borderColor={semanticTokens.color.border.subtle}
+      >
         <Table>
           <Thead>
             <Tr>
@@ -252,17 +242,11 @@ export default function Users() {
                 </Td>
                 <Td>
                   <Badge colorScheme={user.is_active ? "green" : "gray"}>
-                    {user.is_active
-                      ? t("users.active")
-                      : t("users.inactive")}
+                    {user.is_active ? t("users.active") : t("users.inactive")}
                   </Badge>
                 </Td>
                 <Td>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    onClick={() => openDetail(user)}
-                  >
+                  <Button size="xs" variant="outline" onClick={() => openDetail(user)}>
                     {t("users.detail")}
                   </Button>
                 </Td>
@@ -304,10 +288,7 @@ export default function Users() {
             <VStack spacing={4}>
               <FormControl isRequired>
                 <FormLabel>{t("users.username")}</FormLabel>
-                <Input
-                  value={newUsername}
-                  onChange={(e) => setNewUsername(e.target.value)}
-                />
+                <Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} />
               </FormControl>
               <FormControl isRequired>
                 <FormLabel>{t("users.email")}</FormLabel>
@@ -327,12 +308,7 @@ export default function Users() {
               </FormControl>
               <FormControl>
                 <FormLabel>{t("users.language")}</FormLabel>
-                <Select
-                  value={newLang}
-                  onChange={(e) =>
-                    setNewLang(e.target.value as "en" | "ko")
-                  }
-                >
+                <Select value={newLang} onChange={(e) => setNewLang(e.target.value as "en" | "ko")}>
                   <option value="en">English</option>
                   <option value="ko">한국어</option>
                 </Select>
@@ -357,11 +333,7 @@ export default function Users() {
 
       {/* User Detail Modal */}
       {selectedUser && (
-        <Modal
-          isOpen={isDetailOpen}
-          onClose={onDetailClose}
-          size="xl"
-        >
+        <Modal isOpen={isDetailOpen} onClose={onDetailClose} size="xl">
           <ModalOverlay />
           <ModalContent>
             <ModalHeader>{selectedUser.username}</ModalHeader>
@@ -391,9 +363,7 @@ export default function Users() {
                         <FormLabel>{t("users.language")}</FormLabel>
                         <Select
                           value={editLang}
-                          onChange={(e) =>
-                            setEditLang(e.target.value as "en" | "ko")
-                          }
+                          onChange={(e) => setEditLang(e.target.value as "en" | "ko")}
                         >
                           <option value="en">English</option>
                           <option value="ko">한국어</option>
@@ -420,9 +390,7 @@ export default function Users() {
                           variant="outline"
                           onClick={handleToggleActive}
                         >
-                          {selectedUser.is_active
-                            ? t("users.deactivate")
-                            : t("users.activate")}
+                          {selectedUser.is_active ? t("users.deactivate") : t("users.activate")}
                         </Button>
                       </HStack>
                     </VStack>
@@ -430,16 +398,13 @@ export default function Users() {
 
                   {/* Roles Tab */}
                   <TabPanel>
-                    <UserRolesPanel
-                      userId={selectedUser.id}
-                      allRoles={allRoles ?? []}
-                    />
+                    <UserRolesPanel userId={selectedUser.id} allRoles={allRoles ?? []} />
                   </TabPanel>
 
                   {/* Auth Providers Tab */}
                   <TabPanel>
                     {selectedUser.auth_providers.length === 0 ? (
-                      <Text color="gray.500">
+                      <Text color={semanticTokens.color.text.muted}>
                         {t("users.noAuthProviders")}
                       </Text>
                     ) : (
@@ -451,14 +416,10 @@ export default function Users() {
                             borderWidth="1px"
                             borderRadius="md"
                           >
-                            <Badge colorScheme="purple">
-                              {provider.provider_type}
-                            </Badge>
+                            <Badge colorScheme="purple">{provider.provider_type}</Badge>
                             <Text>{provider.provider_name}</Text>
-                            <Text fontSize="sm" color="gray.500" ml="auto">
-                              {new Date(
-                                provider.linked_at,
-                              ).toLocaleDateString()}
+                            <Text fontSize="sm" color={semanticTokens.color.text.muted} ml="auto">
+                              {new Date(provider.linked_at).toLocaleDateString()}
                             </Text>
                           </HStack>
                         ))}
@@ -545,7 +506,7 @@ function UserRolesPanel({
           <VStack align="start" spacing={0}>
             <Text fontWeight="medium">{assignment.role_name}</Text>
             {assignment.scope && (
-              <Text fontSize="xs" color="gray.500">
+              <Text fontSize="xs" color={semanticTokens.color.text.muted}>
                 {JSON.stringify(assignment.scope)}
               </Text>
             )}

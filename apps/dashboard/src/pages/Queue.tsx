@@ -1,41 +1,42 @@
-import { useState } from "react";
 import {
-  Box,
-  Heading,
-  Button,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
   Badge,
-  Spinner,
+  Box,
+  Button,
   Center,
+  Heading,
   HStack,
-  Text,
-  Select,
-  useToast,
-  useDisclosure,
   Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
   ModalBody,
+  ModalContent,
   ModalFooter,
+  ModalHeader,
+  ModalOverlay,
+  Select,
   SimpleGrid,
+  Spinner,
   Stat,
   StatLabel,
   StatNumber,
+  Table,
+  Tbody,
+  Td,
+  Text,
+  Th,
+  Thead,
+  Tr,
+  useDisclosure,
+  useToast,
 } from "@chakra-ui/react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  useQueueStats,
-  useQueueMessages,
-  useRetryMessage,
   useDeleteMessage,
   useFlushQueue,
+  useQueueMessages,
+  useQueueStats,
+  useRetryMessage,
 } from "@/api/hooks/useQueue";
+import { semanticTokens } from "@/styles/themes.css";
 
 const statusColorMap: Record<string, string> = {
   pending: "yellow",
@@ -62,11 +63,7 @@ export default function Queue() {
   const deleteMessage = useDeleteMessage();
   const flushQueue = useFlushQueue();
 
-  const {
-    isOpen: isFlushOpen,
-    onOpen: onFlushOpen,
-    onClose: onFlushClose,
-  } = useDisclosure();
+  const { isOpen: isFlushOpen, onOpen: onFlushOpen, onClose: onFlushClose } = useDisclosure();
 
   const handleRetry = (id: string) => {
     retryMessage.mutate(id, {
@@ -127,28 +124,20 @@ export default function Queue() {
         </Center>
       ) : stats ? (
         <SimpleGrid columns={{ base: 2, md: 5 }} spacing={4} mb={6}>
-          {(
-            Object.entries(stats) as Array<[string, number]>
-          ).map(([key, value]) => (
+          {(Object.entries(stats) as Array<[string, number]>).map(([key, value]) => (
             <Box
               key={key}
-              bg="white"
+              bg={semanticTokens.color.bg.surface}
               p={4}
               borderRadius="lg"
               boxShadow="sm"
               borderWidth="1px"
+              borderColor={semanticTokens.color.border.subtle}
             >
               <Stat>
-                <StatLabel textTransform="capitalize">
-                  {t(`queue.${key}`)}
-                </StatLabel>
+                <StatLabel textTransform="capitalize">{t(`queue.${key}`)}</StatLabel>
                 <StatNumber>
-                  <Badge
-                    colorScheme={statusColorMap[key] ?? "gray"}
-                    fontSize="xl"
-                    px={3}
-                    py={1}
-                  >
+                  <Badge colorScheme={statusColorMap[key] ?? "gray"} fontSize="xl" px={3} py={1}>
                     {value}
                   </Badge>
                 </StatNumber>
@@ -168,7 +157,6 @@ export default function Queue() {
             setPage(1);
           }}
           maxW="200px"
-          bg="white"
         >
           <option value="pending">{t("queue.pending")}</option>
           <option value="sending">{t("queue.sending")}</option>
@@ -184,7 +172,14 @@ export default function Queue() {
           <Spinner size="xl" />
         </Center>
       ) : (
-        <Box bg="white" borderRadius="lg" boxShadow="sm" overflowX="auto">
+        <Box
+          bg={semanticTokens.color.bg.surface}
+          borderRadius="lg"
+          boxShadow="sm"
+          overflowX="auto"
+          borderWidth="1px"
+          borderColor={semanticTokens.color.border.subtle}
+        >
           <Table>
             <Thead>
               <Tr>
@@ -200,7 +195,7 @@ export default function Queue() {
             <Tbody>
               {messages?.items.length === 0 && (
                 <Tr>
-                  <Td colSpan={7} textAlign="center" color="gray.500">
+                  <Td colSpan={7} textAlign="center" color={semanticTokens.color.text.muted}>
                     {t("queue.noMessages")}
                   </Td>
                 </Tr>
@@ -218,13 +213,10 @@ export default function Queue() {
                     </Badge>
                   </Td>
                   <Td>{msg.retry_count}</Td>
-                  <Td fontSize="sm">
-                    {new Date(msg.created_at).toLocaleString()}
-                  </Td>
+                  <Td fontSize="sm">{new Date(msg.created_at).toLocaleString()}</Td>
                   <Td>
                     <HStack spacing={1}>
-                      {(msg.status === "deferred" ||
-                        msg.status === "failed") && (
+                      {(msg.status === "deferred" || msg.status === "failed") && (
                         <Button
                           size="xs"
                           colorScheme="blue"
@@ -270,9 +262,7 @@ export default function Queue() {
           </Text>
           <Button
             size="sm"
-            onClick={() =>
-              setPage((p) => Math.min(messages.total_pages, p + 1))
-            }
+            onClick={() => setPage((p) => Math.min(messages.total_pages, p + 1))}
             isDisabled={page >= messages.total_pages}
           >
             {t("common.next")}
@@ -292,11 +282,7 @@ export default function Queue() {
             <Button mr={3} onClick={onFlushClose}>
               {t("common.cancel")}
             </Button>
-            <Button
-              colorScheme="orange"
-              onClick={handleFlush}
-              isLoading={flushQueue.isPending}
-            >
+            <Button colorScheme="orange" onClick={handleFlush} isLoading={flushQueue.isPending}>
               {t("queue.flushDeferred")}
             </Button>
           </ModalFooter>

@@ -1,5 +1,6 @@
 """Health check endpoints — simple liveness and detailed infrastructure status."""
 
+import asyncio
 import logging
 import time
 from typing import Any
@@ -46,12 +47,15 @@ async def health_detail(request: Request) -> dict[str, Any]:
         result["redis"] = {"status": "down", "error": str(exc)}
         result["status"] = "degraded"
 
-    # Kafka (list topics via the producer's underlying client)
+    # Kafka (validate broker connectivity via producer metadata)
     try:
         producer = request.app.state.kafka_producer
-        # partitions_for returns None if topic unknown, but the call itself
-        # validates broker connectivity.
-        await producer.client._wait_on_metadata(0.5)  # type: ignore[attr-defined]
+        if producer is None:
+            raise RuntimeError("Kafka producer not initialized")
+        await asyncio.wait_for(
+            producer.client._wait_on_metadata(0.5),  # type: ignore[attr-defined]
+            timeout=3.0,
+        )
         result["kafka"] = {"status": "up"}
     except Exception as exc:
         logger.warning("Kafka health check failed: %s", exc)

@@ -107,6 +107,49 @@ On first boot, the system automatically:
 3. Creates the initial admin user with `super_admin` + `mailbox_user` roles
 4. Seeds default config values from `config.seed.yaml`
 
+### Docker Bootstrap Notes
+
+- `migrate` is a one-shot service that runs `alembic upgrade head` and then exits successfully.
+- It is not limited to the very first boot. `docker compose up` may run it again, but Alembic skips already-applied revisions.
+- The initial admin user is created only when the `users` table is empty.
+- `MAIL_ADMIN_EMAIL` and `MAIL_ADMIN_PASSWORD` must be set in `.env` before the first successful bootstrap.
+
+Check migration logs:
+
+```bash
+docker compose logs migrate
+```
+
+Check migration container status:
+
+```bash
+docker compose ps migrate
+```
+
+### Full Reset And Rebootstrap
+
+Use this only when you want a completely fresh local environment, including a new initial admin bootstrap.
+
+```bash
+# One-liner: stop everything, remove containers/networks/volumes, then rebuild and start
+docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans && docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
+
+# Stop and remove containers
+docker compose down
+
+# Stop and remove containers, networks, and named volumes
+docker compose down -v
+
+# Rebuild and start everything from scratch
+docker compose up --build -d
+```
+
+Notes:
+
+- `docker compose down -v` deletes PostgreSQL and Redis volumes, so all local data is lost.
+- After `down -v`, the next `up --build -d` will rerun `migrate` and recreate the initial admin user from `.env`.
+- To confirm admin bootstrap, watch the auth logs for `Creating initial admin user: <email>`.
+
 ### Local Development
 
 ```bash
@@ -235,8 +278,6 @@ mail-server/
 │   ├── unit/                   # Per-service unit tests
 │   ├── integration/            # Testcontainers-based
 │   └── e2e/                    # Full stack tests
-│
-└── .plans/                     # Design documents (read-only reference)
 ```
 
 ## RBAC Overview

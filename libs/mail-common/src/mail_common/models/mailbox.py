@@ -44,7 +44,7 @@ class Mailbox(Base, TimestampMixin):
         nullable=True,
     )
     type: Mapped[MailboxType] = mapped_column(
-        Enum(MailboxType, name="mailbox_type"),
+        Enum(MailboxType, name="mailbox_type", values_callable=lambda e: [x.value for x in e]),
         nullable=False,
     )
     quota_bytes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -57,7 +57,7 @@ class Mailbox(Base, TimestampMixin):
         "User", back_populates="mailboxes", foreign_keys=[owner_id]
     )
     domain: Mapped["Domain"] = relationship(  # type: ignore[name-defined]  # noqa: F821
-        "Domain", back_populates="mailboxes"
+        "Domain", back_populates="mailboxes", foreign_keys=[domain_id]
     )
     aliases: Mapped[list["EmailAlias"]] = relationship(  # type: ignore[name-defined]  # noqa: F821
         "EmailAlias", back_populates="mailbox", cascade="all, delete-orphan"

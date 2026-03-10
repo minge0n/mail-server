@@ -11,15 +11,16 @@ from fastapi.responses import JSONResponse
 
 from admin_api.middleware.i18n import I18nMiddleware
 from admin_api.routes import (
-    aliases,
     apikeys,
     config,
     domains,
     health,
     mailboxes,
     metrics,
+    oidc_providers,
     queue,
     rbac,
+    saml_providers,
     users,
 )
 from mail_common.config import BaseConfig
@@ -126,11 +127,11 @@ app.add_middleware(I18nMiddleware)
 app.include_router(health.router)
 app.include_router(config.router)
 app.include_router(mailboxes.router)
-app.include_router(aliases.router)
-app.include_router(aliases.mailbox_aliases_router)
 app.include_router(domains.router)
 app.include_router(users.router)
 app.include_router(queue.router)
 app.include_router(apikeys.router)
 app.include_router(rbac.router)
 app.include_router(metrics.router)
+app.include_router(oidc_providers.router)
+app.include_router(saml_providers.router)

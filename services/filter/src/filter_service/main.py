@@ -26,11 +26,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from filter_service.delivery import deliver_message
+from filter_service.filters.arc import ArcFilter
+from filter_service.filters.body import BodyFilter
 from filter_service.filters.dkim import DkimFilter
 from filter_service.filters.dmarc import DmarcFilter, strip_own_auth_results
+from filter_service.filters.fcrdns import FcrdnsFilter
 from filter_service.filters.header import HeaderFilter
+from filter_service.filters.rate_limit import RateLimitFilter
 from filter_service.filters.rbl import RblFilter
 from filter_service.filters.spf import SpfFilter
+from filter_service.filters.url import UrlFilter
 from filter_service.loader import load_filters_from_config
 from filter_service.pipeline import (
     FilterPipeline,
@@ -73,11 +78,16 @@ class FilterServiceConfig(BaseConfig):
 # ---------------------------------------------------------------------------
 
 BUILTIN_FILTERS: dict[str, type] = {
+    "fcrdns": FcrdnsFilter,
     "spf": SpfFilter,
     "dkim": DkimFilter,
     "dmarc": DmarcFilter,
+    "arc": ArcFilter,
     "rbl": RblFilter,
     "header": HeaderFilter,
+    "body": BodyFilter,
+    "url": UrlFilter,
+    "rate_limit": RateLimitFilter,
 }
 
 
@@ -113,9 +123,11 @@ async def load_filter_config(
     config.setdefault(
         "pipeline",
         [
+            {"name": "fcrdns", "enabled": True, "weight": 1.0},
             {"name": "spf", "enabled": True, "weight": 1.0},
             {"name": "dkim", "enabled": True, "weight": 1.0},
             {"name": "dmarc", "enabled": True, "weight": 1.5},
+            {"name": "arc", "enabled": True, "weight": 0.5},
             {
                 "name": "rbl",
                 "enabled": True,
@@ -127,6 +139,9 @@ async def load_filter_config(
                 },
             },
             {"name": "header", "enabled": True, "weight": 0.5},
+            {"name": "body", "enabled": True, "weight": 1.0},
+            {"name": "url", "enabled": True, "weight": 1.0},
+            {"name": "rate_limit", "enabled": True, "weight": 1.0},
         ],
     )
 
@@ -377,6 +392,7 @@ async def main() -> None:
 
     # --- Main consume loop ---
     logger.info("Filter service ready — entering consume loop")
+    _write_healthcheck(config.filter_healthcheck_path)
 
     async def _consume_loop() -> None:
         async for msg in kafka_consumer:

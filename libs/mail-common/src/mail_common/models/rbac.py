@@ -15,8 +15,8 @@ from sqlalchemy import (
     Index,
     String,
     Text,
-    UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSON, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -148,7 +148,13 @@ class UserRole(Base):
     role: Mapped[Role] = relationship(back_populates="user_roles")
 
     __table_args__ = (
-        UniqueConstraint("user_id", "role_id", "scope", name="uq_user_role_scope"),
+        Index(
+            "uq_user_role_scope",
+            "user_id",
+            "role_id",
+            text("COALESCE(scope::text, '')"),
+            unique=True,
+        ),
         Index("ix_user_roles_user_id", "user_id"),
         Index("ix_user_roles_role_id", "role_id"),
     )
