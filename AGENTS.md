@@ -36,7 +36,6 @@ Agents must never violate the rules below.
 | **Admin UI and Portal must stay separate** | Admin work lives under `/admin/*`; mailbox self-service lives under `/portal/*`; do not merge them into one mixed UI |
 | **No webmail client** | Do not build full mailbox compose/read webmail functionality |
 | **No IdP-specific SAML adapters** | Okta, Entra ID, ADFS, Shibboleth, OneLogin, etc. must use the same generic SAML provider implementation |
-| **No Chakra UI MCP tools** | Do not use Chakra UI MCP tools (per user instruction) |
 
 ---
 
