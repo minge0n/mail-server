@@ -1,7 +1,6 @@
-import { Box, VStack } from "@chakra-ui/react";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
-import { semanticTokens } from "@/styles/themes.css";
 
 interface NavItem {
   labelKey: string;
@@ -23,27 +22,26 @@ export default function PortalNav(): JSX.Element {
 
   return (
     <nav aria-label="Portal navigation">
-      <VStack spacing={0} align="stretch">
+      <div className="flex flex-col">
         {PORTAL_NAV.map((item) => {
           const active = location.pathname === item.path;
-
           return (
-            <Box
+            <button
+              type="button"
               key={item.path}
-              px={3}
-              py={1.5}
-              cursor="pointer"
-              borderRadius="sm"
-              fontSize="sm"
-              bg={active ? "brand.600" : "transparent"}
-              _hover={{ bg: active ? "brand.600" : semanticTokens.color.bg.surfaceHover }}
+              className={cn(
+                "cursor-pointer rounded-sm px-3 py-1.5 text-left text-sm transition-colors",
+                active
+                  ? "bg-accent text-accent-foreground font-medium"
+                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+              )}
               onClick={() => navigate(item.path)}
             >
               {t(item.labelKey)}
-            </Box>
+            </button>
           );
         })}
-      </VStack>
+      </div>
     </nav>
   );
 }

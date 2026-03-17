@@ -1,4 +1,4 @@
-import { Box, Link as ChakraLink, Heading, VStack } from "@chakra-ui/react";
+import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 
@@ -9,17 +9,27 @@ interface AdminNavSection {
 
 const ADMIN_SECTIONS: AdminNavSection[] = [
   {
-    titleKey: "admin.nav.domains",
+    titleKey: "admin.nav.sending",
     items: [
-      { labelKey: "admin.nav.domainList", path: "/admin/domains" },
-      { labelKey: "admin.nav.mailboxList", path: "/admin/mailboxes" },
+      { labelKey: "admin.nav.overview", path: "/admin" },
+      { labelKey: "admin.nav.templates", path: "/admin/sending/templates" },
+      { labelKey: "admin.nav.suppressions", path: "/admin/sending/suppressions" },
+      { labelKey: "admin.nav.logs", path: "/admin/sending/logs" },
     ],
   },
   {
-    titleKey: "admin.nav.delivery",
+    titleKey: "admin.nav.receive",
     items: [
-      { labelKey: "admin.nav.sentHistory", path: "/admin/delivery/sent" },
-      { labelKey: "admin.nav.failureLog", path: "/admin/delivery/failures" },
+      { labelKey: "admin.nav.domainList", path: "/admin/domains" },
+      { labelKey: "admin.nav.mailboxList", path: "/admin/mailboxes" },
+      { labelKey: "admin.nav.queue", path: "/admin/delivery/queue" },
+    ],
+  },
+  {
+    titleKey: "admin.nav.engage",
+    items: [
+      { labelKey: "admin.nav.mailingLists", path: "/admin/engage/lists" },
+      { labelKey: "admin.nav.webhooks", path: "/admin/engage/webhooks" },
     ],
   },
   {
@@ -29,18 +39,17 @@ const ADMIN_SECTIONS: AdminNavSection[] = [
       { labelKey: "admin.nav.roles", path: "/admin/identity/roles" },
       { labelKey: "admin.nav.policies", path: "/admin/identity/policies" },
       { labelKey: "admin.nav.samlProviders", path: "/admin/identity/saml-providers" },
-    ],
-  },
-  {
-    titleKey: "admin.nav.security",
-    items: [
-      { labelKey: "admin.nav.filters", path: "/admin/security/filters" },
-      { labelKey: "admin.nav.apiKeys", path: "/admin/security/api-keys" },
+      { labelKey: "admin.nav.oidcProviders", path: "/admin/identity/oidc-providers" },
     ],
   },
   {
     titleKey: "admin.nav.system",
-    items: [{ labelKey: "admin.nav.settings", path: "/admin/system/settings" }],
+    items: [
+      { labelKey: "admin.nav.settings", path: "/admin/system/settings" },
+      { labelKey: "admin.nav.filters", path: "/admin/system/filters" },
+      { labelKey: "admin.nav.apiKeys", path: "/admin/system/api-keys" },
+      { labelKey: "admin.nav.health", path: "/admin/system/health" },
+    ],
   },
 ];
 
@@ -50,46 +59,37 @@ export default function AdminNav() {
   const location = useLocation();
 
   return (
-    <Box>
+    <div>
       {ADMIN_SECTIONS.map((section) => (
-        <Box key={section.titleKey} mb={4}>
-          <Heading
-            size="xs"
-            textTransform="uppercase"
-            color="gray.500"
-            letterSpacing="wide"
-            mb={2}
-            px={3}
-          >
+        <div key={section.titleKey} className="mb-4">
+          <h4 className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             {t(section.titleKey)}
-          </Heading>
-          <VStack spacing={0} align="stretch">
+          </h4>
+          <div className="flex flex-col">
             {section.items.map((item) => {
-              const isActive = location.pathname === item.path;
+              const isActive =
+                item.path === "/admin"
+                  ? location.pathname === "/admin"
+                  : location.pathname.startsWith(item.path);
               return (
-                <ChakraLink
+                <button
+                  type="button"
                   key={item.path}
                   onClick={() => navigate(item.path)}
-                  px={3}
-                  py={1.5}
-                  fontSize="sm"
-                  borderRadius="md"
-                  bg={isActive ? "brand.50" : "transparent"}
-                  color={isActive ? "brand.700" : "gray.700"}
-                  fontWeight={isActive ? "semibold" : "normal"}
-                  _hover={{
-                    bg: isActive ? "brand.50" : "gray.100",
-                    textDecoration: "none",
-                  }}
-                  cursor="pointer"
+                  className={cn(
+                    "cursor-pointer rounded-md px-3 py-1.5 text-left text-sm transition-colors",
+                    isActive
+                      ? "bg-accent text-accent-foreground font-medium"
+                      : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+                  )}
                 >
                   {t(item.labelKey)}
-                </ChakraLink>
+                </button>
               );
             })}
-          </VStack>
-        </Box>
+          </div>
+        </div>
       ))}
-    </Box>
+    </div>
   );
 }

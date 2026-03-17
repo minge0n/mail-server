@@ -1,45 +1,38 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  NumberDecrementStepper,
-  NumberIncrementStepper,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  Progress,
-  Select,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { useDomains } from "@/api/hooks/useDomains";
 import { useCreateMailbox, useMailboxes } from "@/api/hooks/useMailboxes";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { toast } from "sonner";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -54,14 +47,13 @@ function quotaPercent(used: number, total: number): number {
 }
 
 const typeColorMap: Record<string, string> = {
-  personal: "blue",
-  shared: "purple",
-  system: "orange",
+  personal: "border-blue-600/30 bg-blue-500/10 text-blue-600",
+  shared: "border-violet-600/30 bg-violet-500/10 text-violet-600",
+  system: "border-amber-600/30 bg-amber-500/10 text-amber-600",
 };
 
 export default function MailboxList() {
   const { t } = useTranslation();
-  const toast = useToast();
   const navigate = useNavigate();
 
   const [page, setPage] = useState(1);
@@ -79,7 +71,7 @@ export default function MailboxList() {
   const { data: domains } = useDomains();
   const createMailbox = useCreateMailbox();
 
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [isOpen, setIsOpen] = useState(false);
   const [newAddress, setNewAddress] = useState("");
   const [newDomainId, setNewDomainId] = useState("");
   const [newQuota, setNewQuota] = useState("0");
@@ -94,14 +86,14 @@ export default function MailboxList() {
       },
       {
         onSuccess: () => {
-          toast({ title: t("mailboxes.created"), status: "success", duration: 3000 });
+          toast.success(t("mailboxes.created"));
           setNewAddress("");
           setNewDomainId("");
           setNewQuota("0");
-          onClose();
+          setIsOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -109,32 +101,32 @@ export default function MailboxList() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={3}>
-        <Heading size="lg">{t("mailboxes.title")}</Heading>
-        <Button colorScheme="brand" onClick={onOpen}>
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h1 className="text-xl font-bold">{t("mailboxes.title")}</h1>
+        <Button size="sm" onClick={() => setIsOpen(true)}>
           {t("mailboxes.createShared")}
         </Button>
-      </HStack>
+      </div>
 
       {/* Filters */}
-      <HStack mb={3} spacing={3}>
+      <div className="flex items-center gap-3 mb-3">
         <Input
           placeholder={t("admin.mailboxes.searchPlaceholder")}
           value={search}
@@ -142,191 +134,185 @@ export default function MailboxList() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          maxW="250px"
-          bg="white"
+          className="max-w-[250px]"
         />
-        <Select
-          placeholder={t("mailboxes.allTypes")}
-          value={filterType}
-          onChange={(e) => {
-            setFilterType(e.target.value);
-            setPage(1);
-          }}
-          maxW="150px"
-          bg="white"
-        >
-          <option value="personal">{t("mailboxes.personal")}</option>
-          <option value="shared">{t("mailboxes.shared")}</option>
-          <option value="system">{t("mailboxes.system")}</option>
+        <Select value={filterType || "__all__"} onValueChange={(val) => { setFilterType(val === "__all__" || val === null ? "" : val); setPage(1); }} items={{ __all__: t("mailboxes.allTypes"), personal: t("mailboxes.personal"), shared: t("mailboxes.shared"), system: t("mailboxes.system") }}>
+          <SelectTrigger className="max-w-[150px]">
+            <SelectValue placeholder={t("mailboxes.allTypes")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{t("mailboxes.allTypes")}</SelectItem>
+            <SelectItem value="personal">{t("mailboxes.personal")}</SelectItem>
+            <SelectItem value="shared">{t("mailboxes.shared")}</SelectItem>
+            <SelectItem value="system">{t("mailboxes.system")}</SelectItem>
+          </SelectContent>
         </Select>
-        <Select
-          placeholder={t("mailboxes.allDomains")}
-          value={filterDomain}
-          onChange={(e) => {
-            setFilterDomain(e.target.value);
-            setPage(1);
-          }}
-          maxW="200px"
-          bg="white"
-        >
-          {domains?.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
+        <Select value={filterDomain || "__all__"} onValueChange={(val) => { setFilterDomain(val === "__all__" || val === null ? "" : val); setPage(1); }} items={{ __all__: t("mailboxes.allDomains"), ...Object.fromEntries(domains?.map((d) => [d.id, d.name]) ?? []) }}>
+          <SelectTrigger className="max-w-[200px]">
+            <SelectValue placeholder={t("mailboxes.allDomains")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{t("mailboxes.allDomains")}</SelectItem>
+            {domains?.map((d) => (
+              <SelectItem key={d.id} value={d.id}>
+                {d.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
-      </HStack>
+      </div>
 
-      <Box bg="white" borderRadius="md" boxShadow="sm" overflowX="auto">
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("mailboxes.address")}</Th>
-              <Th>{t("mailboxes.type")}</Th>
-              <Th>{t("mailboxes.domain")}</Th>
-              <Th>{t("mailboxes.quota")}</Th>
-              <Th>{t("admin.mailboxes.messages")}</Th>
-              <Th>{t("mailboxes.status")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+      <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("mailboxes.address")}</TableHead>
+              <TableHead>{t("mailboxes.type")}</TableHead>
+              <TableHead>{t("mailboxes.domain")}</TableHead>
+              <TableHead>{t("mailboxes.quota")}</TableHead>
+              <TableHead>{t("admin.mailboxes.messages")}</TableHead>
+              <TableHead>{t("mailboxes.status")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {data?.items.map((mb) => {
               const pct = quotaPercent(mb.used_bytes, mb.quota_bytes);
               return (
-                <Tr
+                <TableRow
                   key={mb.id}
-                  cursor="pointer"
-                  _hover={{ bg: "gray.50" }}
+                  className="cursor-pointer hover:bg-muted/50"
                   onClick={() => navigate(`/admin/mailboxes/${mb.id}`)}
                 >
-                  <Td fontWeight="medium" fontSize="sm">
+                  <TableCell className="font-medium text-sm">
                     {mb.address}
-                  </Td>
-                  <Td>
-                    <Badge colorScheme={typeColorMap[mb.type] ?? "gray"} fontSize="2xs">
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={`${typeColorMap[mb.type] ?? "text-muted-foreground"} text-[10px]`}>
                       {t(`mailboxes.${mb.type}`)}
                     </Badge>
-                  </Td>
-                  <Td fontSize="xs" color="gray.600">
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground">
                     {mb.domain_name}
-                  </Td>
-                  <Td minW="130px">
+                  </TableCell>
+                  <TableCell className="min-w-[130px]">
                     {mb.quota_bytes === 0 ? (
-                      <Text fontSize="xs" color="gray.400">
-                        {t("mailboxes.unlimited")}
-                      </Text>
+                        <span className="text-xs text-muted-foreground">
+                          {t("mailboxes.unlimited")}
+                        </span>
                     ) : (
-                      <VStack align="stretch" spacing={0.5}>
+                      <div className="flex flex-col gap-0.5">
                         <Progress
                           value={pct}
-                          size="xs"
-                          colorScheme={pct > 90 ? "red" : pct > 70 ? "yellow" : "green"}
-                          borderRadius="full"
+                          className={`h-1.5 ${pct > 90 ? "[&_[data-slot=progress-indicator]]:bg-red-500" : pct > 70 ? "[&_[data-slot=progress-indicator]]:bg-yellow-500" : "[&_[data-slot=progress-indicator]]:bg-green-500"}`}
                         />
-                        <Text fontSize="2xs" color="gray.500">
+                        <span className="text-[10px] text-muted-foreground">
                           {formatBytes(mb.used_bytes)} / {formatBytes(mb.quota_bytes)}
-                        </Text>
-                      </VStack>
+                        </span>
+                      </div>
                     )}
-                  </Td>
-                  <Td>
-                    <Text fontSize="xs" color="gray.600">
+                  </TableCell>
+                  <TableCell>
+                    <span className="text-xs text-muted-foreground">
                       {formatBytes(mb.used_bytes)}
-                    </Text>
-                  </Td>
-                  <Td>
-                    <Badge colorScheme={mb.is_active ? "green" : "gray"} fontSize="2xs">
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={`${mb.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"} text-[10px]`}>
                       {mb.is_active ? t("mailboxes.active") : t("mailboxes.inactive")}
                     </Badge>
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </Tbody>
-        </Table>
-      </Box>
+          </TableBody>
+      </DataTable>
 
       {/* Pagination */}
       {data && data.total_pages > 1 && (
-        <HStack justify="center" mt={3} spacing={2}>
+        <div className="flex items-center justify-center mt-3 gap-2">
           <Button
             variant="outline"
+            size="sm"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            isDisabled={page <= 1}
+            disabled={page <= 1}
           >
             {t("common.prev")}
           </Button>
-          <Text fontSize="xs">
+          <span className="text-xs">
             {page} / {data.total_pages}
-          </Text>
+          </span>
           <Button
             variant="outline"
+            size="sm"
             onClick={() => setPage((p) => Math.min(data.total_pages, p + 1))}
-            isDisabled={page >= data.total_pages}
+            disabled={page >= data.total_pages}
           >
             {t("common.next")}
           </Button>
-        </HStack>
+        </div>
       )}
 
-      {/* Create Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} isCentered size="sm">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("mailboxes.createShared")}</ModalHeader>
-          <ModalBody>
-            <VStack spacing={3}>
-              <FormControl isRequired>
-                <FormLabel>{t("mailboxes.address")}</FormLabel>
-                <Input
-                  value={newAddress}
-                  onChange={(e) => setNewAddress(e.target.value)}
-                  placeholder="info@example.com"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("mailboxes.domain")}</FormLabel>
-                <Select
-                  placeholder={t("mailboxes.selectDomain")}
-                  value={newDomainId}
-                  onChange={(e) => setNewDomainId(e.target.value)}
-                >
+      {/* Create Dialog */}
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("mailboxes.createShared")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="space-y-1.5">
+              <Label>
+                {t("mailboxes.address")} <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                value={newAddress}
+                onChange={(e) => setNewAddress(e.target.value)}
+                placeholder={t("mailboxes.addressExample")}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("mailboxes.domain")} <span className="text-destructive">*</span>
+              </Label>
+              <Select value={newDomainId || "__none__"} onValueChange={(val) => setNewDomainId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("mailboxes.selectDomain"), ...Object.fromEntries(domains?.map((d) => [d.id, d.name]) ?? []) }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("mailboxes.selectDomain")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("mailboxes.selectDomain")}</SelectItem>
                   {domains?.map((d) => (
-                    <option key={d.id} value={d.id}>
+                    <SelectItem key={d.id} value={d.id}>
                       {d.name}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-              </FormControl>
-              <FormControl>
-                <FormLabel>
-                  {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
-                </FormLabel>
-                <NumberInput value={newQuota} onChange={setNewQuota} min={0}>
-                  <NumberInputField />
-                  <NumberInputStepper>
-                    <NumberIncrementStepper />
-                    <NumberDecrementStepper />
-                  </NumberInputStepper>
-                </NumberInput>
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={onClose}>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
+              </Label>
+              <Input
+                type="number"
+                value={newQuota}
+                onChange={(e) => setNewQuota(e.target.value)}
+                min={0}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={handleCreate}
-              isLoading={createMailbox.isPending}
-              isDisabled={!newAddress || !newDomainId}
+              disabled={createMailbox.isPending || !newAddress || !newDomainId}
             >
+              {createMailbox.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

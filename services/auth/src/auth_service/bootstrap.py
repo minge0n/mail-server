@@ -1,20 +1,19 @@
-"""Admin bootstrap, RBAC seed, and config seed logic.
+"""RBAC seed data and CLI admin creation.
 
-MVP-D-01: On first boot with empty DB, create initial admin user.
-Seed RBAC roles/policies and server_config from config.seed.yaml.
-
-See .plans/00-mvp-dashboard.md and .plans/rbac-system.md for specification.
+Seed data is defined as Python constants (no YAML).
+Startup seeding is handled by the API setup wizard (POST /setup/complete).
+These functions are retained for:
+- CLI admin creation (``python -m auth_service create-admin``)
+- RBAC data reference (constants shared with setup wizard)
 """
 
 import logging
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth_service.providers.local import hash_password
-from mail_common.config import BaseConfig, load_seed_data
 from mail_common.models.config import ServerConfig
 from mail_common.models.domain import Domain
 from mail_common.models.mailbox import Mailbox, MailboxType
@@ -439,18 +438,10 @@ async def seed_rbac_data(session: AsyncSession) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def seed_config_data(
-    session: AsyncSession,
-    seed_path: str | Path | None = None,
-) -> None:
-    """Seed server_config table if empty.
+async def seed_config_data(session: AsyncSession) -> None:
+    """Seed server_config table if empty using built-in Python defaults.
 
-    Loads from ``config.seed.yaml`` if it exists, otherwise uses built-in defaults.
     Idempotent: skips if config data already exists.
-
-    Args:
-        session: Active DB session.
-        seed_path: Path to ``config.seed.yaml`` (optional).
     """
     count_result = await session.execute(select(func.count()).select_from(ServerConfig))
     config_count = count_result.scalar_one()
@@ -459,20 +450,8 @@ async def seed_config_data(
         logger.info("Config data already exists (%d entries), skipping seed", config_count)
         return
 
-    # Try loading from seed file
-    seed_entries = DEFAULT_CONFIG_SEED
-    if seed_path:
-        path = Path(seed_path)
-        if path.exists():
-            logger.info("Loading config seed from %s", path)
-            data = load_seed_data(path)
-            if "config" in data and isinstance(data["config"], list):
-                seed_entries = data["config"]
-        else:
-            logger.warning("Seed file not found: %s, using defaults", path)
-
-    logger.info("Seeding server_config: %d entries", len(seed_entries))
-    for entry in seed_entries:
+    logger.info("Seeding server_config: %d entries", len(DEFAULT_CONFIG_SEED))
+    for entry in DEFAULT_CONFIG_SEED:
         config = ServerConfig(
             namespace=entry["namespace"],
             key=entry["key"],
@@ -482,133 +461,6 @@ async def seed_config_data(
 
     await session.flush()
     logger.info("Config seed complete")
-
-
-# ---------------------------------------------------------------------------
-# Admin bootstrap
-# ---------------------------------------------------------------------------
-
-
-async def auto_create_admin(
-    session: AsyncSession,
-    config: BaseConfig,
-) -> None:
-    """Auto-create the initial admin user on first boot.
-
-    MVP-D-01: If the users table is empty and ``MAIL_ADMIN_EMAIL`` +
-    ``MAIL_ADMIN_PASSWORD`` env vars are set, create:
-    - User record with Argon2id-hashed password
-    - Domain record (extracted from admin email)
-    - Personal Mailbox (address = admin email)
-    - super_admin role assignment
-    - mailbox_user role assignment
-    - Local AuthProviderLink
-
-    Idempotent: skips if any users exist.
-
-    Args:
-        session: Active DB session.
-        config: Application config containing admin env vars.
-    """
-    # Check if users already exist
-    count_result = await session.execute(select(func.count()).select_from(User))
-    user_count = count_result.scalar_one()
-
-    if user_count > 0:
-        logger.info("Users already exist (%d), skipping admin bootstrap", user_count)
-        return
-
-    admin_email = config.mail_admin_email
-    admin_password = config.mail_admin_password
-
-    if not admin_email or not admin_password:
-        logger.warning(
-            "MAIL_ADMIN_EMAIL and/or MAIL_ADMIN_PASSWORD not set. "
-            "Cannot create initial admin user. Dashboard login will be impossible. "
-            "Use 'python -m auth_service create-admin' to create one manually."
-        )
-        return
-
-    logger.info("Creating initial admin user: %s", admin_email)
-
-    # Derive username from email
-    username = admin_email.split("@")[0]
-    domain_name = admin_email.split("@")[1]
-
-    # 1. Create user
-    user = User(
-        username=username,
-        primary_email=admin_email,
-        display_name="Admin",
-        password_hash=hash_password(admin_password),
-        preferred_language=config.default_language,
-    )
-    session.add(user)
-    await session.flush()
-
-    # 2. Create or get domain
-    stmt = select(Domain).where(Domain.name == domain_name)
-    result = await session.execute(stmt)
-    domain = result.scalar_one_or_none()
-
-    if domain is None:
-        domain = Domain(name=domain_name, is_active=True)
-        session.add(domain)
-        await session.flush()
-
-    # 3. Create personal mailbox
-    mailbox = Mailbox(
-        address=admin_email,
-        domain_id=domain.id,
-        owner_id=user.id,
-        type=MailboxType.PERSONAL,
-        quota_bytes=0,
-        is_active=True,
-    )
-    session.add(mailbox)
-    await session.flush()
-
-    # 4. Assign super_admin role
-    stmt_role = select(Role).where(Role.name == "super_admin")
-    result = await session.execute(stmt_role)
-    super_admin_role = result.scalar_one_or_none()
-
-    if super_admin_role:
-        user_role = UserRole(
-            user_id=user.id,
-            role_id=super_admin_role.id,
-            scope=None,
-        )
-        session.add(user_role)
-
-    # 5. Assign mailbox_user role
-    stmt_mbu = select(Role).where(Role.name == "mailbox_user")
-    result = await session.execute(stmt_mbu)
-    mailbox_user_role = result.scalar_one_or_none()
-
-    if mailbox_user_role:
-        user_role_mbu = UserRole(
-            user_id=user.id,
-            role_id=mailbox_user_role.id,
-            scope=None,
-        )
-        session.add(user_role_mbu)
-
-    # 6. Create AuthProviderLink for local
-    link = AuthProviderLink(
-        user_id=user.id,
-        provider_type=ProviderType.LOCAL,
-        provider_name="local",
-        provider_user_id=str(user.id),
-    )
-    session.add(link)
-
-    await session.flush()
-    logger.info(
-        "Admin bootstrap complete: user=%s, email=%s, roles=[super_admin, mailbox_user]",
-        user.id,
-        admin_email,
-    )
 
 
 # ---------------------------------------------------------------------------

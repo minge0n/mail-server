@@ -1,19 +1,15 @@
-import {
-  Badge,
-  Box,
-  Center,
-  Heading,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Th,
-  Thead,
-  Tr,
-} from "@chakra-ui/react";
+import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useHealthDetail } from "@/api/hooks/useHealth";
-import { semanticTokens } from "@/styles/themes.css";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export default function Health(): JSX.Element {
   const { t } = useTranslation();
@@ -21,9 +17,9 @@ export default function Health(): JSX.Element {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
@@ -37,42 +33,36 @@ export default function Health(): JSX.Element {
       : [];
 
   return (
-    <Box>
-      <Heading size="md" mb={4}>
-        {t("adminNav.health")}
-      </Heading>
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="md"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-        overflowX="auto"
-      >
-        <Table size="sm">
-          <Thead>
-            <Tr>
-              <Th>Service</Th>
-              <Th>{t("dashboard.status")}</Th>
-              <Th>{t("dashboard.latency")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+    <div>
+      <h2 className="text-lg font-semibold mb-4">
+        {t("admin.overview.health")}
+      </h2>
+      <div className="border border-border overflow-x-auto">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("common.service")}</TableHead>
+              <TableHead>{t("dashboard.status")}</TableHead>
+              <TableHead>{t("dashboard.latency")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {services.map((svc) => (
-              <Tr key={svc.name}>
-                <Td fontSize="sm" fontWeight="medium">
+              <TableRow key={svc.name}>
+                <TableCell className="text-sm font-medium">
                   {svc.name}
-                </Td>
-                <Td>
-                  <Badge fontSize="xs" colorScheme={svc.status === "up" ? "green" : "red"}>
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`${svc.status === "up" ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "border-red-600/30 bg-red-500/10 text-red-600"} text-xs`}>
                     {svc.status === "up" ? t("dashboard.healthy") : t("dashboard.unhealthy")}
                   </Badge>
-                </Td>
-                <Td fontSize="sm">{svc.latency_ms !== undefined ? `${svc.latency_ms}ms` : "—"}</Td>
-              </Tr>
+                </TableCell>
+                <TableCell className="text-sm">{svc.latency_ms !== undefined ? `${svc.latency_ms}ms` : "—"}</TableCell>
+              </TableRow>
             ))}
-          </Tbody>
+          </TableBody>
         </Table>
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }

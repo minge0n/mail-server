@@ -1,51 +1,47 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tooltip,
-  Tr,
-  useDisclosure,
-  useToast,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { type Domain, useCreateDomain, useDomains, useVerifyDomain } from "@/api/hooks/useDomains";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { toast } from "sonner";
 
 function DnsStatusBadge({ verified, label }: { verified: boolean; label: string }) {
+  const { t } = useTranslation();
+
   return (
-    <Tooltip label={`${label}: ${verified ? "OK" : "Not verified"}`}>
-      <Badge
-        colorScheme={verified ? "green" : "red"}
-        variant="subtle"
-        fontSize="2xs"
-        px={1}
-        py={0}
-        minW="auto"
-      >
-        {label}
-      </Badge>
+    <Tooltip>
+      <TooltipTrigger>
+        <Badge
+          variant="outline"
+          className={`${verified ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "border-red-600/30 bg-red-500/10 text-red-600"} text-[10px] px-1 py-0`}
+        >
+          {label}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>
+        {`${label}: ${verified ? t("dnsGuide.status.ok") : t("domains.notVerified")}`}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -56,13 +52,12 @@ function dnsScore(d: Domain): number {
 
 export default function DomainList() {
   const { t } = useTranslation();
-  const toast = useToast();
   const navigate = useNavigate();
   const { data: domains, isLoading, isError } = useDomains();
   const createDomain = useCreateDomain();
   const verifyDomain = useVerifyDomain();
 
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [isOpen, setIsOpen] = useState(false);
   const [newDomain, setNewDomain] = useState("");
   const [search, setSearch] = useState("");
 
@@ -71,12 +66,12 @@ export default function DomainList() {
       { name: newDomain },
       {
         onSuccess: () => {
-          toast({ title: t("domains.created"), status: "success", duration: 3000 });
+          toast.success(t("domains.created"));
           setNewDomain("");
-          onClose();
+          setIsOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -86,7 +81,7 @@ export default function DomainList() {
     e.stopPropagation();
     verifyDomain.mutate(domain.id, {
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
@@ -97,140 +92,136 @@ export default function DomainList() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={3}>
-        <Heading size="lg">{t("domains.title")}</Heading>
-        <Button colorScheme="brand" onClick={onOpen}>
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <h1 className="text-xl font-bold">{t("domains.title")}</h1>
+        <Button size="sm" onClick={() => setIsOpen(true)}>
           {t("domains.add")}
         </Button>
-      </HStack>
+      </div>
 
-      <Box mb={3}>
+      <div className="mb-3">
         <Input
           placeholder={t("admin.domains.searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          maxW="300px"
-          bg="white"
+          className="max-w-[300px]"
         />
-      </Box>
+      </div>
 
-      <Box bg="white" borderRadius="md" boxShadow="sm" overflowX="auto">
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("domains.name")}</Th>
-              <Th>{t("domains.dns")}</Th>
-              <Th>{t("admin.domains.dnsScore")}</Th>
-              <Th>{t("domains.catchAll")}</Th>
-              <Th>{t("domains.status")}</Th>
-              <Th>{t("domains.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+      <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("domains.name")}</TableHead>
+              <TableHead>{t("domains.dns")}</TableHead>
+              <TableHead>{t("admin.domains.dnsScore")}</TableHead>
+              <TableHead>{t("domains.catchAll")}</TableHead>
+              <TableHead>{t("domains.status")}</TableHead>
+              <TableHead>{t("domains.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {filtered?.map((domain) => (
-              <Tr
+              <TableRow
                 key={domain.id}
-                cursor="pointer"
-                _hover={{ bg: "gray.50" }}
+                className="cursor-pointer hover:bg-muted/50"
                 onClick={() => navigate(`/admin/domains/${domain.id}`)}
               >
-                <Td fontWeight="medium" fontSize="sm">
+                <TableCell className="font-medium text-sm">
                   {domain.name}
-                </Td>
-                <Td>
-                  <HStack spacing={0.5}>
-                    <DnsStatusBadge verified={domain.mx_verified} label="MX" />
-                    <DnsStatusBadge verified={domain.spf_verified} label="SPF" />
-                    <DnsStatusBadge verified={domain.dkim_verified} label="DKIM" />
-                    <DnsStatusBadge verified={domain.dmarc_verified} label="DMARC" />
-                  </HStack>
-                </Td>
-                <Td>
-                  <Text fontSize="xs" color={dnsScore(domain) === 4 ? "green.600" : "orange.500"}>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-0.5">
+                    <DnsStatusBadge verified={domain.mx_verified} label={t("dnsGuide.record.mx")} />
+                    <DnsStatusBadge verified={domain.spf_verified} label={t("dnsGuide.record.spf")} />
+                    <DnsStatusBadge verified={domain.dkim_verified} label={t("dnsGuide.record.dkim")} />
+                    <DnsStatusBadge verified={domain.dmarc_verified} label={t("dnsGuide.record.dmarc")} />
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <span className={`text-xs ${dnsScore(domain) === 4 ? "text-green-600" : "text-orange-500"}`}>
                     {dnsScore(domain)}/4
-                  </Text>
-                </Td>
-                <Td>
+                  </span>
+                </TableCell>
+                <TableCell>
                   {domain.catch_all_address ? (
-                    <Text fontSize="xs" fontFamily="mono">
+                    <span className="text-xs font-mono">
                       {domain.catch_all_address}
-                    </Text>
+                    </span>
                   ) : (
-                    <Text fontSize="xs" color="gray.400">
+                    <span className="text-xs text-muted-foreground">
                       {t("domains.noCatchAll")}
-                    </Text>
+                    </span>
                   )}
-                </Td>
-                <Td>
-                  <Badge colorScheme={domain.is_active ? "green" : "gray"} fontSize="2xs">
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`${domain.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"} text-[10px]`}>
                     {domain.is_active ? t("domains.active") : t("domains.inactive")}
                   </Badge>
-                </Td>
-                <Td>
-                  <HStack spacing={1}>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-1">
                     <Button
-                      variant="dense"
-                      colorScheme="blue"
+                      variant="outline"
+                      size="sm"
                       onClick={(e) => handleVerify(e, domain)}
-                      isLoading={verifyDomain.isPending}
+                      disabled={verifyDomain.isPending}
                     >
+                      {verifyDomain.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t("domains.verify")}
                     </Button>
-                  </HStack>
-                </Td>
-              </Tr>
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </Tbody>
-        </Table>
-      </Box>
+          </TableBody>
+      </DataTable>
 
-      {/* Add Domain Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} isCentered size="sm">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("domains.add")}</ModalHeader>
-          <ModalBody>
-            <FormControl>
-              <FormLabel>{t("domains.name")}</FormLabel>
-              <Input
-                value={newDomain}
-                onChange={(e) => setNewDomain(e.target.value)}
-                placeholder="example.com"
-              />
-            </FormControl>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={onClose}>
+      {/* Add Domain Dialog */}
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("domains.add")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>{t("domains.name")}</Label>
+            <Input
+              value={newDomain}
+              onChange={(e) => setNewDomain(e.target.value)}
+              placeholder={t("domains.examplePlaceholder")}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={handleCreate}
-              isLoading={createDomain.isPending}
-              isDisabled={!newDomain}
+              disabled={createDomain.isPending || !newDomain}
             >
+              {createDomain.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

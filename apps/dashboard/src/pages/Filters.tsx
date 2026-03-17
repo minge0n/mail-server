@@ -1,34 +1,16 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  NumberDecrementStepper,
-  NumberIncrementStepper,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  Slider,
-  SliderFilledTrack,
-  SliderThumb,
-  SliderTrack,
-  Spinner,
-  Switch,
-  Text,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 import { useConfigNamespace, useUpdateConfig } from "@/api/hooks/useConfig";
-import { semanticTokens } from "@/styles/themes.css";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 interface FilterConfig {
   name: string;
@@ -47,7 +29,6 @@ function getConfigValue(
 
 export default function Filters() {
   const { t } = useTranslation();
-  const toast = useToast();
   const updateConfig = useUpdateConfig();
 
   const { data: filterConfig, isLoading, isError } = useConfigNamespace("filter");
@@ -74,21 +55,12 @@ export default function Filters() {
   }, [filterConfig]);
 
   const showSuccess = useCallback(() => {
-    toast({
-      title: t("filters.saved"),
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-  }, [toast, t]);
+    toast.success(t("filters.saved"));
+  }, [t]);
 
   const showError = useCallback(() => {
-    toast({
-      title: t("common.error"),
-      status: "error",
-      duration: 3000,
-    });
-  }, [toast, t]);
+    toast.error(t("common.error"));
+  }, [t]);
 
   const toggleFilter = (index: number) => {
     setFilters((prev) => prev.map((f, i) => (i === index ? { ...f, enabled: !f.enabled } : f)));
@@ -124,152 +96,118 @@ export default function Filters() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("filters.title")}
-      </Heading>
+    <div>
+      <h1 className="text-xl font-bold mb-6">{t("filters.title")}</h1>
 
-      <VStack spacing={8} align="stretch">
+      <div className="flex flex-col gap-8">
         {/* Filter List */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("filters.filterList")}
-          </Heading>
-          <VStack spacing={4} align="stretch">
+        <div className="border border-border p-5">
+          <h2 className="text-lg font-semibold mb-4">{t("filters.filterList")}</h2>
+          <div className="flex flex-col gap-4">
             {filters.length === 0 && (
-              <Text color={semanticTokens.color.text.muted}>{t("filters.noFilters")}</Text>
+              <p className="text-muted-foreground">{t("filters.noFilters")}</p>
             )}
             {filters.map((filter, index) => (
-              <Box key={filter.name} p={4} borderWidth="1px" borderRadius="md">
-                <HStack justify="space-between" mb={3}>
-                  <HStack spacing={3}>
-                    <Text fontWeight="semibold">{filter.name}</Text>
-                    <Badge colorScheme={filter.enabled ? "green" : "gray"}>
+              <div key={filter.name} className="rounded-md border p-4">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold">{filter.name}</span>
+                    <Badge variant="outline" className={filter.enabled ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}>
                       {filter.enabled ? t("filters.enabled") : t("filters.disabled")}
                     </Badge>
-                  </HStack>
+                  </div>
                   <Switch
-                    isChecked={filter.enabled}
-                    onChange={() => toggleFilter(index)}
-                    colorScheme="brand"
+                    checked={filter.enabled}
+                    onCheckedChange={() => toggleFilter(index)}
                   />
-                </HStack>
-                <HStack spacing={4}>
-                  <Text fontSize="sm" minW="60px">
+                </div>
+                <div className="flex items-center gap-4">
+                  <span className="text-sm min-w-[60px]">
                     {t("filters.weight")}: {filter.weight.toFixed(1)}
-                  </Text>
+                  </span>
                   <Slider
-                    value={filter.weight}
-                    onChange={(val) => setFilterWeight(index, val)}
+                    value={[filter.weight]}
+                    onValueChange={(value) => setFilterWeight(index, Array.isArray(value) ? value[0] : value)}
                     min={0}
                     max={10}
                     step={0.1}
-                    flex={1}
-                  >
-                    <SliderTrack>
-                      <SliderFilledTrack bg="brand.500" />
-                    </SliderTrack>
-                    <SliderThumb />
-                  </Slider>
-                </HStack>
-              </Box>
+                    className="flex-1"
+                  />
+                </div>
+              </div>
             ))}
-          </VStack>
+          </div>
           {filters.length > 0 && (
             <Button
-              colorScheme="brand"
-              mt={4}
+              size="sm"
+              className="mt-4"
               onClick={saveFilters}
-              isLoading={updateConfig.isPending}
+              disabled={updateConfig.isPending}
             >
+              {updateConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("filters.saveFilters")}
             </Button>
           )}
-        </Box>
+        </div>
 
-        <Divider />
+        <Separator />
 
         {/* Threshold Settings */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("filters.thresholds")}
-          </Heading>
-          <VStack spacing={4} align="stretch">
-            <FormControl>
-              <FormLabel>{t("filters.spamThreshold")}</FormLabel>
-              <NumberInput
+        <div className="border border-border p-5">
+          <h2 className="text-lg font-semibold mb-4">{t("filters.thresholds")}</h2>
+          <div className="flex flex-col gap-4">
+            <div className="space-y-1.5">
+              <Label>{t("filters.spamThreshold")}</Label>
+              <Input
+                type="number"
                 value={spamThreshold}
-                onChange={setSpamThreshold}
+                onChange={(e) => setSpamThreshold(e.target.value)}
                 min={0}
                 max={100}
                 step={0.1}
-                precision={1}
-              >
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
-            <FormControl>
-              <FormLabel>{t("filters.quarantineThreshold")}</FormLabel>
-              <NumberInput
+                className="max-w-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("filters.quarantineThreshold")}</Label>
+              <Input
+                type="number"
                 value={quarantineThreshold}
-                onChange={setQuarantineThreshold}
+                onChange={(e) => setQuarantineThreshold(e.target.value)}
                 min={0}
                 max={100}
                 step={0.1}
-                precision={1}
-              >
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
+                className="max-w-xs"
+              />
+            </div>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={saveThresholds}
-              isLoading={updateConfig.isPending}
-              alignSelf="flex-start"
+              disabled={updateConfig.isPending}
+              className="self-start"
             >
+              {updateConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("filters.saveThresholds")}
             </Button>
-          </VStack>
-        </Box>
-      </VStack>
-    </Box>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

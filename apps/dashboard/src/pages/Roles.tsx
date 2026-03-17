@@ -1,44 +1,7 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Checkbox,
-  CheckboxGroup,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Spinner,
-  Tab,
-  TabList,
-  Table,
-  TabPanel,
-  TabPanels,
-  Tabs,
-  Tbody,
-  Td,
-  Text,
-  Textarea,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 import {
   type Role,
   useCreateRole,
@@ -46,19 +9,42 @@ import {
   useRoles,
   useUpdateRole,
 } from "@/api/hooks/useRbac";
-import { semanticTokens } from "@/styles/themes.css";
+import DataTable from "@/components/DataTable";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 export default function Roles() {
   const { t } = useTranslation();
-  const toast = useToast();
 
   const { data: roles, isLoading, isError } = useRoles();
   const { data: allPolicies } = usePolicies();
   const createRole = useCreateRole();
   const updateRole = useUpdateRole();
 
-  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
-  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const [selectedRole, setSelectedRole] = useState<Role | null>(null);
 
@@ -79,18 +65,14 @@ export default function Roles() {
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("roles.created"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("roles.created"));
           setNewName("");
           setNewDescription("");
           setNewPolicyIds([]);
-          onCreateClose();
+          setIsCreateOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -99,7 +81,7 @@ export default function Roles() {
   const openDetail = (role: Role) => {
     setSelectedRole(role);
     setEditPolicyIds(role.policies.map((p) => p.id));
-    onDetailOpen();
+    setIsDetailOpen(true);
   };
 
   const handleUpdatePolicies = () => {
@@ -108,223 +90,211 @@ export default function Roles() {
       { id: selectedRole.id, policy_ids: editPolicyIds },
       {
         onSuccess: () => {
-          toast({
-            title: t("roles.updated"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("roles.updated"));
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
   };
 
+  const toggleNewPolicy = (policyId: string, checked: boolean) => {
+    setNewPolicyIds((prev) =>
+      checked ? [...prev, policyId] : prev.filter((id) => id !== policyId),
+    );
+  };
+
+  const toggleEditPolicy = (policyId: string, checked: boolean) => {
+    setEditPolicyIds((prev) =>
+      checked ? [...prev, policyId] : prev.filter((id) => id !== policyId),
+    );
+  };
+
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={6}>
-        <Heading size="lg">{t("roles.title")}</Heading>
-        <Button colorScheme="brand" onClick={onCreateOpen}>
-          {t("roles.create")}
-        </Button>
-      </HStack>
+    <div>
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">{t("roles.title")}</h1>
+        <Button onClick={() => setIsCreateOpen(true)}>{t("roles.create")}</Button>
+      </div>
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="lg"
-        boxShadow="sm"
-        overflowX="auto"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("roles.name")}</Th>
-              <Th>{t("roles.description")}</Th>
-              <Th>{t("roles.system")}</Th>
-              <Th>{t("roles.policyCount")}</Th>
-              <Th>{t("roles.userCount")}</Th>
-              <Th>{t("roles.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {roles?.map((role) => (
-              <Tr key={role.id}>
-                <Td fontWeight="medium">{role.name}</Td>
-                <Td fontSize="sm" color={semanticTokens.color.text.muted} maxW="300px" isTruncated>
-                  {role.description}
-                </Td>
-                <Td>
-                  {role.is_system && <Badge colorScheme="purple">{t("roles.systemBadge")}</Badge>}
-                </Td>
-                <Td>{role.policies.length}</Td>
-                <Td>{role.user_count}</Td>
-                <Td>
-                  <Button size="xs" variant="outline" onClick={() => openDetail(role)}>
-                    {t("roles.detail")}
-                  </Button>
-                </Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      </Box>
+      <DataTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("roles.name")}</TableHead>
+            <TableHead>{t("roles.description")}</TableHead>
+            <TableHead>{t("roles.system")}</TableHead>
+            <TableHead>{t("roles.policyCount")}</TableHead>
+            <TableHead>{t("roles.userCount")}</TableHead>
+            <TableHead>{t("roles.actions")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {roles?.map((role) => (
+            <TableRow key={role.id}>
+              <TableCell className="font-medium">{role.name}</TableCell>
+              <TableCell className="max-w-[300px] truncate text-sm text-muted-foreground">
+                {role.description}
+              </TableCell>
+              <TableCell>
+                {role.is_system && (
+                  <Badge className="bg-secondary text-secondary-foreground">{t("roles.systemBadge")}</Badge>
+                )}
+              </TableCell>
+              <TableCell>{role.policies.length}</TableCell>
+              <TableCell>{role.user_count}</TableCell>
+              <TableCell>
+                <Button variant="outline" size="sm" onClick={() => openDetail(role)}>
+                  {t("roles.detail")}
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </DataTable>
 
       {/* Create Role Modal */}
-      <Modal isOpen={isCreateOpen} onClose={onCreateClose} size="lg">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("roles.create")}</ModalHeader>
-          <ModalBody>
-            <VStack spacing={4}>
-              <FormControl isRequired>
-                <FormLabel>{t("roles.name")}</FormLabel>
-                <Input value={newName} onChange={(e) => setNewName(e.target.value)} />
-              </FormControl>
-              <FormControl>
-                <FormLabel>{t("roles.description")}</FormLabel>
-                <Textarea
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                />
-              </FormControl>
-              <FormControl>
-                <FormLabel>{t("roles.attachPolicies")}</FormLabel>
-                <CheckboxGroup
-                  value={newPolicyIds}
-                  onChange={(val) => setNewPolicyIds(val as string[])}
-                >
-                  <VStack align="start" spacing={2} maxH="200px" overflowY="auto">
-                    {allPolicies?.map((policy) => (
-                      <Checkbox key={policy.id} value={policy.id}>
-                        <HStack spacing={2}>
-                          <Text>{policy.name}</Text>
-                          {policy.is_system && (
-                            <Badge fontSize="xs" colorScheme="purple">
-                              {t("roles.systemBadge")}
-                            </Badge>
-                          )}
-                        </HStack>
-                      </Checkbox>
-                    ))}
-                  </VStack>
-                </CheckboxGroup>
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onCreateClose}>
-              {t("common.cancel")}
-            </Button>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("roles.create")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <div className="space-y-1.5">
+              <Label>{t("roles.name")}</Label>
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("roles.description")}</Label>
+              <Textarea
+                value={newDescription}
+                onChange={(e) => setNewDescription(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("roles.attachPolicies")}</Label>
+              <div className="flex max-h-[200px] flex-col items-start gap-2 overflow-y-auto">
+                {allPolicies?.map((policy) => (
+                  <div key={policy.id} className="flex items-center gap-2">
+                    <Checkbox
+                      checked={newPolicyIds.includes(policy.id)}
+                      onCheckedChange={(checked) => toggleNewPolicy(policy.id, !!checked)}
+                    />
+                    <div className="flex items-center gap-2">
+                      <span>{policy.name}</span>
+                      {policy.is_system && (
+                         <Badge variant="secondary" className="text-xs">
+                           {t("roles.systemBadge")}
+                         </Badge>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>{t("common.cancel")}</Button>
             <Button
-              colorScheme="brand"
               onClick={handleCreate}
-              isLoading={createRole.isPending}
-              isDisabled={!newName}
+              disabled={!newName || createRole.isPending}
             >
+              {createRole.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Role Detail Modal */}
       {selectedRole && (
-        <Modal isOpen={isDetailOpen} onClose={onDetailClose} size="xl">
-          <ModalOverlay />
-          <ModalContent>
-            <ModalHeader>
-              <HStack>
-                <Text>{selectedRole.name}</Text>
+        <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+          <DialogContent className="max-w-xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <span>{selectedRole.name}</span>
                 {selectedRole.is_system && (
-                  <Badge colorScheme="purple">{t("roles.systemBadge")}</Badge>
+                  <Badge className="bg-secondary text-secondary-foreground">{t("roles.systemBadge")}</Badge>
                 )}
-              </HStack>
-            </ModalHeader>
-            <ModalBody>
-              <Tabs>
-                <TabList>
-                  <Tab>{t("roles.policies")}</Tab>
-                  <Tab>{t("roles.users")}</Tab>
-                </TabList>
-                <TabPanels>
-                  {/* Policies Tab */}
-                  <TabPanel>
-                    <VStack align="stretch" spacing={4}>
-                      <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                        {selectedRole.description}
-                      </Text>
-                      <Divider />
-                      <CheckboxGroup
-                        value={editPolicyIds}
-                        onChange={(val) => setEditPolicyIds(val as string[])}
-                      >
-                        <VStack align="start" spacing={2}>
-                          {allPolicies?.map((policy) => (
-                            <Checkbox
-                              key={policy.id}
-                              value={policy.id}
-                              isDisabled={selectedRole.is_system}
-                            >
-                              <HStack spacing={2}>
-                                <Text>{policy.name}</Text>
-                                {policy.is_system && (
-                                  <Badge fontSize="xs" colorScheme="purple">
-                                    {t("roles.systemBadge")}
-                                  </Badge>
-                                )}
-                              </HStack>
-                            </Checkbox>
-                          ))}
-                        </VStack>
-                      </CheckboxGroup>
-                      {!selectedRole.is_system && (
-                        <Button
-                          colorScheme="brand"
-                          onClick={handleUpdatePolicies}
-                          isLoading={updateRole.isPending}
-                          alignSelf="flex-start"
-                        >
-                          {t("common.save")}
-                        </Button>
-                      )}
-                    </VStack>
-                  </TabPanel>
+              </DialogTitle>
+            </DialogHeader>
+            <Tabs defaultValue="policies">
+              <TabsList>
+                <TabsTrigger value="policies">{t("roles.policies")}</TabsTrigger>
+                <TabsTrigger value="users">{t("roles.users")}</TabsTrigger>
+              </TabsList>
 
-                  {/* Users Tab */}
-                  <TabPanel>
-                    <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                      {t("roles.userCount")}: {selectedRole.user_count}
-                    </Text>
-                  </TabPanel>
-                </TabPanels>
-              </Tabs>
-            </ModalBody>
-            <ModalFooter>
-              <Button onClick={onDetailClose}>{t("common.close")}</Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
+              {/* Policies Tab */}
+              <TabsContent value="policies">
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-muted-foreground">
+                    {selectedRole.description}
+                  </p>
+                  <Separator />
+                  <div className="flex flex-col items-start gap-2">
+                    {allPolicies?.map((policy) => (
+                      <div key={policy.id} className="flex items-center gap-2">
+                        <Checkbox
+                          checked={editPolicyIds.includes(policy.id)}
+                          onCheckedChange={(checked) => toggleEditPolicy(policy.id, !!checked)}
+                          disabled={selectedRole.is_system}
+                        />
+                        <div className="flex items-center gap-2">
+                          <span>{policy.name}</span>
+                          {policy.is_system && (
+                            <Badge variant="secondary" className="text-xs">
+                              {t("roles.systemBadge")}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  {!selectedRole.is_system && (
+                    <Button
+                      onClick={handleUpdatePolicies}
+                      disabled={updateRole.isPending}
+                      className="self-start"
+                    >
+                      {updateRole.isPending && (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      )}
+                      {t("common.save")}
+                    </Button>
+                  )}
+                </div>
+              </TabsContent>
+
+              {/* Users Tab */}
+              <TabsContent value="users">
+                <p className="text-sm text-muted-foreground">
+                  {t("roles.userCount")}: {selectedRole.user_count}
+                </p>
+              </TabsContent>
+            </Tabs>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsDetailOpen(false)}>{t("common.close")}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
-    </Box>
+    </div>
   );
 }

@@ -1,28 +1,21 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Code,
-  Heading,
-  HStack,
-  Input,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tooltip,
-  Tr,
-  useToast,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useDeleteMessage, useQueueMessages, useRetryMessage } from "@/api/hooks/useQueue";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { toast } from "sonner";
 
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr);
@@ -37,7 +30,6 @@ function formatDate(dateStr: string): string {
 
 export default function FailureLog() {
   const { t } = useTranslation();
-  const toast = useToast();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
 
@@ -62,10 +54,10 @@ export default function FailureLog() {
   const handleRetry = (id: string) => {
     retryMessage.mutate(id, {
       onSuccess: () => {
-        toast({ title: t("queue.retrySuccess"), status: "success", duration: 3000 });
+        toast.success(t("queue.retrySuccess"));
       },
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
@@ -73,140 +65,148 @@ export default function FailureLog() {
   const handleDelete = (id: string) => {
     deleteMessage.mutate(id, {
       onSuccess: () => {
-        toast({ title: t("queue.deleteSuccess"), status: "success", duration: 3000 });
+        toast.success(t("queue.deleteSuccess"));
       },
     });
   };
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <Heading size="lg" mb={3}>
+    <div>
+      <h1 className="text-xl font-bold mb-3">
         {t("admin.delivery.failureLog")}
-      </Heading>
+      </h1>
 
-      <Box mb={3}>
+      <div className="mb-3">
         <Input
           placeholder={t("admin.delivery.searchPlaceholder")}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          maxW="300px"
-          bg="white"
+          className="max-w-[300px]"
         />
-      </Box>
+      </div>
 
-      <Box bg="white" borderRadius="md" boxShadow="sm" overflowX="auto">
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("queue.sender")}</Th>
-              <Th>{t("queue.recipient")}</Th>
-              <Th>{t("queue.subject")}</Th>
-              <Th>{t("queue.retries")}</Th>
-              <Th>{t("admin.delivery.errorMessage")}</Th>
-              <Th>{t("queue.createdAt")}</Th>
-              <Th>{t("queue.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+      <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("queue.sender")}</TableHead>
+              <TableHead>{t("queue.recipient")}</TableHead>
+              <TableHead>{t("queue.subject")}</TableHead>
+              <TableHead>{t("queue.retries")}</TableHead>
+              <TableHead>{t("admin.delivery.errorMessage")}</TableHead>
+              <TableHead>{t("queue.createdAt")}</TableHead>
+              <TableHead>{t("queue.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {filtered?.length === 0 && (
-              <Tr>
-                <Td colSpan={7}>
-                  <Text fontSize="sm" color="gray.500" textAlign="center" py={4}>
+              <TableRow>
+                <TableCell colSpan={7}>
+                  <p className="text-sm text-muted-foreground text-center py-4">
                     {t("admin.delivery.noFailures")}
-                  </Text>
-                </Td>
-              </Tr>
+                  </p>
+                </TableCell>
+              </TableRow>
             )}
             {filtered?.map((msg) => (
-              <Tr key={msg.id}>
-                <Td fontSize="xs" maxW="160px" isTruncated title={msg.sender}>
+              <TableRow key={msg.id}>
+                <TableCell className="text-xs max-w-[160px] truncate" title={msg.sender}>
                   {msg.sender}
-                </Td>
-                <Td fontSize="xs" maxW="160px" isTruncated title={msg.recipient}>
+                </TableCell>
+                <TableCell className="text-xs max-w-[160px] truncate" title={msg.recipient}>
                   {msg.recipient}
-                </Td>
-                <Td fontSize="xs" maxW="180px" isTruncated title={msg.subject}>
+                </TableCell>
+                <TableCell className="text-xs max-w-[180px] truncate" title={msg.subject}>
                   {msg.subject}
-                </Td>
-                <Td>
-                  <Badge colorScheme="red" fontSize="2xs">
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className="border-red-600/30 bg-red-500/10 text-red-600 text-[10px]">
                     {msg.retry_count}
                   </Badge>
-                </Td>
-                <Td maxW="220px">
-                  <Tooltip label={msg.error_message ?? ""} placement="top">
-                    <Code fontSize="2xs" color="red.600" isTruncated display="block" maxW="220px">
-                      {msg.error_message ?? "---"}
-                    </Code>
+                </TableCell>
+                <TableCell className="max-w-[220px]">
+                  <Tooltip>
+                    <TooltipTrigger>
+                      <code className="block rounded bg-muted px-1 py-0.5 text-[10px] font-mono text-red-600 truncate max-w-[220px]">
+                        {msg.error_message ?? "---"}
+                      </code>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {msg.error_message ?? ""}
+                    </TooltipContent>
                   </Tooltip>
-                </Td>
-                <Td fontSize="xs" color="gray.600" whiteSpace="nowrap">
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                   {formatDate(msg.created_at)}
-                </Td>
-                <Td>
-                  <HStack spacing={1}>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-1">
                     <Button
-                      variant="dense"
-                      colorScheme="blue"
+                      variant="outline"
+                      size="sm"
+                      className=""
                       onClick={() => handleRetry(msg.id)}
-                      isLoading={retryMessage.isPending}
+                      disabled={retryMessage.isPending}
                     >
+                      {retryMessage.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t("queue.retry")}
                     </Button>
                     <Button
-                      variant="dense"
-                      colorScheme="red"
+                      variant="outline"
+                      size="sm"
+                      className=""
                       onClick={() => handleDelete(msg.id)}
-                      isLoading={deleteMessage.isPending}
+                      disabled={deleteMessage.isPending}
                     >
+                      {deleteMessage.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                       {t("common.delete")}
                     </Button>
-                  </HStack>
-                </Td>
-              </Tr>
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </Tbody>
-        </Table>
-      </Box>
+          </TableBody>
+      </DataTable>
 
       {data && data.total_pages > 1 && (
-        <HStack justify="center" mt={3} spacing={2}>
+        <div className="flex items-center justify-center mt-3 gap-2">
           <Button
             variant="outline"
+            size="sm"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            isDisabled={page <= 1}
+            disabled={page <= 1}
           >
             {t("common.prev")}
           </Button>
-          <Text fontSize="xs">
+          <span className="text-xs">
             {page} / {data.total_pages}
-          </Text>
+          </span>
           <Button
             variant="outline"
+            size="sm"
             onClick={() => setPage((p) => Math.min(data.total_pages, p + 1))}
-            isDisabled={page >= data.total_pages}
+            disabled={page >= data.total_pages}
           >
             {t("common.next")}
           </Button>
-        </HStack>
+        </div>
       )}
-    </Box>
+    </div>
   );
 }

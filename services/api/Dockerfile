@@ -29,4 +29,7 @@ CMD ["python", "-m", "admin_api"]
 # ─── Dev target (for docker-compose.dev.yml only) ───
 FROM builder AS dev
 ENV PATH="/app/.venv/bin:$PATH"
+# Volume-mounted sources (/app/src, /app/libs/mail-common/src) take priority
+# over the installed site-packages copy via PYTHONPATH.
+ENV PYTHONPATH="/app/src:/app/libs/mail-common/src"
 CMD ["python", "-m", "admin_api"]

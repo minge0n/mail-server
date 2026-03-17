@@ -1,3 +1,4 @@
+import axios from "axios";
 import { type ActionFunctionArgs, data, type LoaderFunctionArgs, redirect } from "react-router";
 import {
   type CurrentUser,
@@ -56,6 +57,21 @@ export async function protectedLoader({ request }: LoaderFunctionArgs): Promise<
 export async function loginLoader({
   request,
 }: LoaderFunctionArgs): Promise<{ redirectTo: string } | null> {
+  // If initial setup has not been completed, redirect to the setup wizard.
+  try {
+    const { data: status } = await axios.get("/api/setup/status");
+    if (!status.setup_completed) {
+      throw redirect("/setup");
+    }
+  } catch (e) {
+    if (axios.isAxiosError(e)) {
+      // API unreachable — let the setup wizard handle it
+      throw redirect("/setup");
+    }
+    // Re-throw redirect responses from the block above
+    throw e;
+  }
+
   const user = await restoreSessionUser();
   if (user !== null) {
     throw redirect(getRedirectTarget(request, user));

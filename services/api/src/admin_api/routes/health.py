@@ -52,11 +52,13 @@ async def health_detail(request: Request) -> dict[str, Any]:
         producer = request.app.state.kafka_producer
         if producer is None:
             raise RuntimeError("Kafka producer not initialized")
+        start = time.monotonic()
         await asyncio.wait_for(
-            producer.client._wait_on_metadata(0.5),  # type: ignore[attr-defined]
+            producer.client.force_metadata_update(),
             timeout=3.0,
         )
-        result["kafka"] = {"status": "up"}
+        latency = round((time.monotonic() - start) * 1000, 1)
+        result["kafka"] = {"status": "up", "latency_ms": latency}
     except Exception as exc:
         logger.warning("Kafka health check failed: %s", exc)
         result["kafka"] = {"status": "down", "error": str(exc)}

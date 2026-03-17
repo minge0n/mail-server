@@ -1,39 +1,4 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Code,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Select,
-  Spinner,
-  Switch,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Textarea,
-  Th,
-  Thead,
-  Tooltip,
-  Tr,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -52,39 +17,72 @@ import {
   useUpsertDnsOverrides,
 } from "@/api/hooks/useDomains";
 import { useMailboxes } from "@/api/hooks/useMailboxes";
-import { semanticTokens } from "@/styles/themes.css";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { toast } from "sonner";
 
 function DnsStatusIcon({ verified, label }: { verified: boolean; label: string }) {
   return (
-    <Tooltip label={label}>
-      <Badge colorScheme={verified ? "green" : "red"} variant="subtle" fontSize="xs" px={1}>
-        {label}
-      </Badge>
+    <Tooltip>
+      <TooltipTrigger>
+        <Badge
+          variant="secondary"
+          className={`text-xs px-1 ${verified ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "border-red-600/30 bg-red-500/10 text-red-600"}`}
+        >
+          {label}
+        </Badge>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   );
 }
 
 export default function Domains() {
   const { t } = useTranslation();
-  const toast = useToast();
   const { data: domains, isLoading, isError } = useDomains();
   const createDomain = useCreateDomain();
   const setCatchAll = useSetCatchAll();
   const deleteCatchAll = useDeleteCatchAll();
 
-  const { isOpen: isAddOpen, onOpen: onAddOpen, onClose: onAddClose } = useDisclosure();
-  const { isOpen: isDnsOpen, onOpen: onDnsOpen, onClose: onDnsClose } = useDisclosure();
-  const {
-    isOpen: isCatchAllOpen,
-    onOpen: onCatchAllOpen,
-    onClose: onCatchAllClose,
-  } = useDisclosure();
-  const { isOpen: isRoutingOpen, onOpen: onRoutingOpen, onClose: onRoutingClose } = useDisclosure();
-  const {
-    isOpen: isOverridesOpen,
-    onOpen: onOverridesOpen,
-    onClose: onOverridesClose,
-  } = useDisclosure();
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isDnsOpen, setIsDnsOpen] = useState(false);
+  const [isCatchAllOpen, setIsCatchAllOpen] = useState(false);
+  const [isRoutingOpen, setIsRoutingOpen] = useState(false);
+  const [isOverridesOpen, setIsOverridesOpen] = useState(false);
 
   const [newDomain, setNewDomain] = useState("");
   const [selectedDomain, setSelectedDomain] = useState<Domain | null>(null);
@@ -131,16 +129,12 @@ export default function Domains() {
       { name: newDomain },
       {
         onSuccess: () => {
-          toast({
-            title: t("domains.created"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("domains.created"));
           setNewDomain("");
-          onAddClose();
+          setIsAddOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -148,14 +142,14 @@ export default function Domains() {
 
   const openDnsGuide = (domain: Domain) => {
     setSelectedDomain(domain);
-    onDnsOpen();
+    setIsDnsOpen(true);
   };
 
   const dnsStatusColorMap: Record<DnsRecordStatus, string> = {
-    ok: "green",
-    missing: "red",
-    mismatch: "orange",
-    misconfigured: "yellow",
+    ok: "border-emerald-600/30 bg-emerald-500/10 text-emerald-600",
+    missing: "border-red-600/30 bg-red-500/10 text-red-600",
+    mismatch: "border-amber-600/30 bg-amber-500/10 text-amber-600",
+    misconfigured: "border-amber-600/30 bg-amber-500/10 text-amber-600",
   };
 
   const dnsGuideStatusLabelMap: Record<DnsRecordStatus, string> = {
@@ -250,17 +244,17 @@ export default function Domains() {
   const openCatchAll = (domain: Domain) => {
     setSelectedDomain(domain);
     setCatchAllAddress(domain.catch_all_address ?? "");
-    onCatchAllOpen();
+    setIsCatchAllOpen(true);
   };
 
   const openRouting = (domain: Domain) => {
     setSelectedDomain(domain);
-    onRoutingOpen();
+    setIsRoutingOpen(true);
   };
 
   const openDnsOverrides = (domain: Domain) => {
     setSelectedDomain(domain);
-    onOverridesOpen();
+    setIsOverridesOpen(true);
   };
 
   const handleSetCatchAll = () => {
@@ -269,15 +263,11 @@ export default function Domains() {
       { domainId: selectedDomain.id, address: catchAllAddress },
       {
         onSuccess: () => {
-          toast({
-            title: t("domains.catchAllSaved"),
-            status: "success",
-            duration: 3000,
-          });
-          onCatchAllClose();
+          toast.success(t("domains.catchAllSaved"));
+          setIsCatchAllOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -287,12 +277,8 @@ export default function Domains() {
     if (!selectedDomain) return;
     deleteCatchAll.mutate(selectedDomain.id, {
       onSuccess: () => {
-        toast({
-          title: t("domains.catchAllRemoved"),
-          status: "success",
-          duration: 3000,
-        });
-        onCatchAllClose();
+        toast.success(t("domains.catchAllRemoved"));
+        setIsCatchAllOpen(false);
       },
     });
   };
@@ -314,15 +300,11 @@ export default function Domains() {
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("domains.routingSaved"),
-            status: "success",
-            duration: 3000,
-          });
-          onRoutingClose();
+          toast.success(t("domains.routingSaved"));
+          setIsRoutingOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -340,15 +322,11 @@ export default function Domains() {
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("domains.dnsOverridesSaved"),
-            status: "success",
-            duration: 3000,
-          });
-          onOverridesClose();
+          toast.success(t("domains.dnsOverridesSaved"));
+          setIsOverridesOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -361,639 +339,655 @@ export default function Domains() {
 
     deleteDnsOverrides.mutate(selectedDomain.id, {
       onSuccess: () => {
-        toast({
-          title: t("domains.dnsOverridesDeleted"),
-          status: "success",
-          duration: 3000,
-        });
-        onOverridesClose();
+        toast.success(t("domains.dnsOverridesDeleted"));
+        setIsOverridesOpen(false);
       },
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={6}>
-        <Heading size="lg">{t("domains.title")}</Heading>
-        <Button colorScheme="brand" onClick={onAddOpen}>
-          {t("domains.add")}
-        </Button>
-      </HStack>
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-xl font-bold">{t("domains.title")}</h1>
+        <Button onClick={() => setIsAddOpen(true)}>{t("domains.add")}</Button>
+      </div>
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="lg"
-        boxShadow="sm"
-        overflowX="auto"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("domains.name")}</Th>
-              <Th>{t("domains.dns")}</Th>
-              <Th>{t("domains.catchAll")}</Th>
-              <Th>{t("domains.status")}</Th>
-              <Th>{t("domains.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
-            {domains?.map((domain) => (
-              <Tr key={domain.id}>
-                <Td fontWeight="medium">{domain.name}</Td>
-                <Td>
-                  <HStack spacing={1}>
-                    <DnsStatusIcon verified={domain.mx_verified} label="MX" />
-                    <DnsStatusIcon verified={domain.spf_verified} label="SPF" />
-                    <DnsStatusIcon verified={domain.dkim_verified} label="DKIM" />
-                    <DnsStatusIcon verified={domain.dmarc_verified} label="DMARC" />
-                  </HStack>
-                </Td>
-                <Td>
-                  {domain.catch_all_address ? (
-                    <Code fontSize="sm">{domain.catch_all_address}</Code>
-                  ) : (
-                    <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                      {t("domains.noCatchAll")}
-                    </Text>
-                  )}
-                </Td>
-                <Td>
-                  <Badge colorScheme={domain.is_active ? "green" : "gray"}>
-                    {domain.is_active ? t("domains.active") : t("domains.inactive")}
-                  </Badge>
-                </Td>
-                <Td>
-                  <HStack spacing={2}>
-                    <Button
-                      size="xs"
-                      colorScheme="blue"
-                      variant="outline"
-                      onClick={() => openDnsGuide(domain)}
-                    >
-                      {t("domains.openDnsGuide")}
-                    </Button>
-                    <Button size="xs" variant="outline" onClick={() => openRouting(domain)}>
-                      {t("domains.routing")}
-                    </Button>
-                    <Button size="xs" variant="outline" onClick={() => openDnsOverrides(domain)}>
-                      {t("domains.dnsOverrides")}
-                    </Button>
-                    <Button size="xs" variant="outline" onClick={() => openCatchAll(domain)}>
-                      {t("domains.catchAll")}
-                    </Button>
-                  </HStack>
-                </Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      </Box>
+      <DataTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{t("domains.name")}</TableHead>
+            <TableHead>{t("domains.dns")}</TableHead>
+            <TableHead>{t("domains.catchAll")}</TableHead>
+            <TableHead>{t("domains.status")}</TableHead>
+            <TableHead>{t("domains.actions")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {domains?.map((domain) => (
+            <TableRow key={domain.id}>
+              <TableCell className="font-medium">{domain.name}</TableCell>
+              <TableCell>
+                <div className="flex items-center gap-1">
+                  <DnsStatusIcon verified={domain.mx_verified} label="MX" />
+                  <DnsStatusIcon verified={domain.spf_verified} label="SPF" />
+                  <DnsStatusIcon verified={domain.dkim_verified} label="DKIM" />
+                  <DnsStatusIcon verified={domain.dmarc_verified} label="DMARC" />
+                </div>
+              </TableCell>
+              <TableCell>
+                {domain.catch_all_address ? (
+                  <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">
+                    {domain.catch_all_address}
+                  </code>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {t("domains.noCatchAll")}
+                  </span>
+                )}
+              </TableCell>
+              <TableCell>
+                <Badge
+                  variant="outline"
+                  className={domain.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}
+                >
+                  {domain.is_active ? t("domains.active") : t("domains.inactive")}
+                </Badge>
+              </TableCell>
+              <TableCell>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openDnsGuide(domain)}
+                  >
+                    {t("domains.openDnsGuide")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => openRouting(domain)}>
+                    {t("domains.routing")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => openDnsOverrides(domain)}>
+                    {t("domains.dnsOverrides")}
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => openCatchAll(domain)}>
+                    {t("domains.catchAll")}
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </DataTable>
 
-      <Modal isOpen={isAddOpen} onClose={onAddClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("domains.add")}</ModalHeader>
-          <ModalBody>
-            <FormControl>
-              <FormLabel>{t("domains.name")}</FormLabel>
-              <Input
-                value={newDomain}
-                onChange={(e) => setNewDomain(e.target.value)}
-                placeholder="example.com"
-              />
-            </FormControl>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onAddClose}>
+      {/* Add Domain Dialog */}
+      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("domains.add")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>{t("domains.name")}</Label>
+            <Input
+              value={newDomain}
+              onChange={(e) => setNewDomain(e.target.value)}
+              placeholder={t("domains.examplePlaceholder")}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAddOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
               onClick={handleCreate}
-              isLoading={createDomain.isPending}
-              isDisabled={!newDomain}
+              disabled={createDomain.isPending || !newDomain}
             >
+              {createDomain.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={isDnsOpen} onClose={onDnsClose} size="lg">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>
-            {t("domains.dnsGuideTitle")} — {selectedDomain?.name}
-          </ModalHeader>
-          <ModalBody>
+      {/* DNS Guide Dialog */}
+      <Dialog open={isDnsOpen} onOpenChange={setIsDnsOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {t("domains.dnsGuideTitle")} — {selectedDomain?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div>
             {dnsGuideLoading ? (
-              <Center py={8}>
-                <Spinner size="lg" />
-              </Center>
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
             ) : dnsGuide === undefined || dnsGuide.records.length === 0 ? (
-              <Alert status="warning" borderRadius="md">
-                <AlertIcon />
-                {t("domains.dnsGuideEmpty")}
+              <Alert>
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{t("domains.dnsGuideEmpty")}</AlertDescription>
               </Alert>
             ) : (
-              <VStack align="stretch" spacing={3}>
-                <Text color={semanticTokens.color.text.muted} fontSize="sm">
+              <div className="flex flex-col gap-3">
+                <p className="text-sm text-muted-foreground">
                   {t("domains.dnsGuideDescription")}
-                </Text>
+                </p>
                 {dnsGuide.records.map((record) => (
-                  <Box
+                  <div
                     key={`${record.type}-${record.host}`}
-                    p={4}
-                    borderWidth="1px"
-                    borderRadius="md"
-                    borderColor={semanticTokens.color.border.subtle}
-                    bg={semanticTokens.color.bg.surface}
+                    className="p-4 border border-border"
                   >
-                    <HStack justify="space-between" align="start" mb={2}>
-                      <VStack align="start" spacing={1}>
-                        <HStack spacing={2}>
-                          <Badge colorScheme="blue">{record.type}</Badge>
+                    <div className="flex justify-between items-start mb-2">
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <Badge variant="secondary">
+                            {record.type}
+                          </Badge>
                           {record.raw_override ? (
-                            <Badge colorScheme="purple" variant="subtle">
+                            <Badge
+                              variant="outline"
+                            >
                               {t("domains.dnsGuideRawBadge")}
                             </Badge>
                           ) : null}
-                        </HStack>
-                        <Text fontSize="sm" fontWeight="semibold">
-                          {record.host}
-                        </Text>
-                      </VStack>
-                      <Badge colorScheme={dnsStatusColorMap[record.status]} variant="subtle">
+                        </div>
+                        <span className="text-sm font-semibold">{record.host}</span>
+                      </div>
+                      <Badge
+                        variant="secondary"
+                        className={dnsStatusColorMap[record.status]}
+                      >
                         {dnsGuideStatusLabelMap[record.status]}
                       </Badge>
-                    </HStack>
-                    <VStack align="stretch" spacing={2}>
-                      <Box>
-                        <Text fontSize="xs" color={semanticTokens.color.text.muted} mb={1}>
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-1">
                           {t("dnsGuide.expected")}
-                        </Text>
-                        <Code
-                          display="block"
-                          fontSize="xs"
-                          whiteSpace="pre-wrap"
-                          wordBreak="break-all"
-                        >
+                        </p>
+                        <code className="block rounded bg-muted px-1 py-0.5 text-xs font-mono whitespace-pre-wrap break-all">
                           {record.expected}
-                        </Code>
-                      </Box>
-                      <Box>
-                        <Text fontSize="xs" color={semanticTokens.color.text.muted} mb={1}>
+                        </code>
+                      </div>
+                      <div>
+                        <p className="text-xs text-muted-foreground mb-1">
                           {t("dnsGuide.current")}
-                        </Text>
-                        <Code
-                          display="block"
-                          fontSize="xs"
-                          whiteSpace="pre-wrap"
-                          wordBreak="break-all"
-                        >
-                          {record.current ?? "-"}
-                        </Code>
-                      </Box>
-                    </VStack>
-                  </Box>
+                        </p>
+                        <code className="block rounded bg-muted px-1 py-0.5 text-xs font-mono whitespace-pre-wrap break-all">
+                          {record.current ?? t("common.notAvailable")}
+                        </code>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </VStack>
+              </div>
             )}
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={onDnsClose}>{t("common.close")}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDnsOpen(false)}>
+              {t("common.close")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={isCatchAllOpen} onClose={onCatchAllClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>
-            {t("domains.catchAll")} — {selectedDomain?.name}
-          </ModalHeader>
-          <ModalBody>
-            <FormControl>
-              <FormLabel>{t("domains.catchAllAddress")}</FormLabel>
-              <Input
-                value={catchAllAddress}
-                onChange={(e) => setCatchAllAddress(e.target.value)}
-                placeholder="catchall@example.com"
-              />
-            </FormControl>
-          </ModalBody>
-          <ModalFooter>
-            <HStack spacing={2}>
+      {/* Catch-All Dialog */}
+      <Dialog open={isCatchAllOpen} onOpenChange={setIsCatchAllOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {t("domains.catchAll")} — {selectedDomain?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>{t("domains.catchAllAddress")}</Label>
+            <Input
+              value={catchAllAddress}
+              onChange={(e) => setCatchAllAddress(e.target.value)}
+              placeholder={t("domains.catchAllExample")}
+            />
+          </div>
+          <DialogFooter>
+            <div className="flex items-center gap-2">
               {selectedDomain?.catch_all_address && (
                 <Button
-                  colorScheme="red"
-                  variant="outline"
+                  variant="destructive"
                   onClick={handleDeleteCatchAll}
-                  isLoading={deleteCatchAll.isPending}
+                  disabled={deleteCatchAll.isPending}
                 >
+                  {deleteCatchAll.isPending && (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  )}
                   {t("common.delete")}
                 </Button>
               )}
-              <Button onClick={onCatchAllClose}>{t("common.cancel")}</Button>
+              <Button variant="outline" onClick={() => setIsCatchAllOpen(false)}>
+                {t("common.cancel")}
+              </Button>
               <Button
-                colorScheme="brand"
                 onClick={handleSetCatchAll}
-                isLoading={setCatchAll.isPending}
-                isDisabled={!catchAllAddress}
+                disabled={setCatchAll.isPending || !catchAllAddress}
               >
+                {setCatchAll.isPending && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
                 {t("common.save")}
               </Button>
-            </HStack>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={isRoutingOpen} onClose={onRoutingClose} size="lg">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>
-            {t("domains.routing")} — {selectedDomain?.name}
-          </ModalHeader>
-          <ModalBody>
-            <VStack align="stretch" spacing={4}>
-              <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                {t("domains.routingIntro")}
-              </Text>
-              <FormControl>
-                <FormLabel>{t("domains.routingPostmaster")}</FormLabel>
-                <Select
-                  placeholder={t("domains.routingSelectMailbox")}
-                  value={routingPostmasterMailboxId}
-                  onChange={(e) => setRoutingPostmasterMailboxId(e.target.value)}
-                >
+      {/* Routing Dialog */}
+      <Dialog open={isRoutingOpen} onOpenChange={setIsRoutingOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {t("domains.routing")} — {selectedDomain?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted-foreground">
+              {t("domains.routingIntro")}
+            </p>
+            <div className="space-y-1.5">
+              <Label>{t("domains.routingPostmaster")}</Label>
+              <Select value={routingPostmasterMailboxId || "__none__"} onValueChange={(val) => setRoutingPostmasterMailboxId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("domains.routingSelectMailbox"), ...Object.fromEntries(domainMailboxes?.items.map((mb) => [mb.id, mb.address]) ?? []) }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.routingSelectMailbox")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("domains.routingSelectMailbox")}</SelectItem>
                   {domainMailboxes?.items.map((mailbox) => (
-                    <option key={mailbox.id} value={mailbox.id}>
+                    <SelectItem key={mailbox.id} value={mailbox.id}>
                       {mailbox.address}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-                <Text mt={1} fontSize="xs" color={semanticTokens.color.text.muted}>
-                  {t("domains.routingPostmasterHelp")}
-                </Text>
-              </FormControl>
-              <FormControl>
-                <FormLabel>{t("domains.routingAbuse")}</FormLabel>
-                <Select
-                  placeholder={t("domains.routingSelectMailbox")}
-                  value={routingAbuseMailboxId}
-                  onChange={(e) => setRoutingAbuseMailboxId(e.target.value)}
-                >
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {t("domains.routingPostmasterHelp")}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("domains.routingAbuse")}</Label>
+              <Select value={routingAbuseMailboxId || "__none__"} onValueChange={(val) => setRoutingAbuseMailboxId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("domains.routingSelectMailbox"), ...Object.fromEntries(domainMailboxes?.items.map((mb) => [mb.id, mb.address]) ?? []) }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.routingSelectMailbox")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("domains.routingSelectMailbox")}</SelectItem>
                   {domainMailboxes?.items.map((mailbox) => (
-                    <option key={mailbox.id} value={mailbox.id}>
+                    <SelectItem key={mailbox.id} value={mailbox.id}>
                       {mailbox.address}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-                <Text mt={1} fontSize="xs" color={semanticTokens.color.text.muted}>
-                  {t("domains.routingAbuseHelp")}
-                </Text>
-              </FormControl>
-              <FormControl>
-                <FormLabel>{t("domains.routingCatchAll")}</FormLabel>
-                <Select
-                  placeholder={t("domains.routingSelectMailbox")}
-                  value={routingCatchAllMailboxId}
-                  onChange={(e) => setRoutingCatchAllMailboxId(e.target.value)}
-                >
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {t("domains.routingAbuseHelp")}
+              </p>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("domains.routingCatchAll")}</Label>
+              <Select value={routingCatchAllMailboxId || "__none__"} onValueChange={(val) => setRoutingCatchAllMailboxId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("domains.routingSelectMailbox"), ...Object.fromEntries(domainMailboxes?.items.map((mb) => [mb.id, mb.address]) ?? []) }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.routingSelectMailbox")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t("domains.routingSelectMailbox")}</SelectItem>
                   {domainMailboxes?.items.map((mailbox) => (
-                    <option key={mailbox.id} value={mailbox.id}>
+                    <SelectItem key={mailbox.id} value={mailbox.id}>
                       {mailbox.address}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-                <Text mt={1} fontSize="xs" color={semanticTokens.color.text.muted}>
-                  {t("domains.routingCatchAllHelp")}
-                </Text>
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onRoutingClose}>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                {t("domains.routingCatchAllHelp")}
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsRoutingOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
               onClick={handleSaveRouting}
-              isLoading={updateDomainRouting.isPending}
+              disabled={updateDomainRouting.isPending}
             >
+              {updateDomainRouting.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
               {t("common.save")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <Modal isOpen={isOverridesOpen} onClose={onOverridesClose} size="xl">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>
-            {t("domains.dnsOverrides")} — {selectedDomain?.name}
-          </ModalHeader>
-          <ModalBody>
-            <VStack align="stretch" spacing={5}>
-              <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                {t("domains.dnsOverridesIntro")}
-              </Text>
+      {/* DNS Overrides Dialog */}
+      <Dialog open={isOverridesOpen} onOpenChange={setIsOverridesOpen}>
+        <DialogContent className="max-w-xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {t("domains.dnsOverrides")} — {selectedDomain?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-5">
+            <p className="text-sm text-muted-foreground">
+              {t("domains.dnsOverridesIntro")}
+            </p>
 
-              <FormControl display="flex" alignItems="center" gap={3}>
-                <FormLabel mb={0}>{t("domains.useGlobalDefaults")}</FormLabel>
-                <Switch
-                  isChecked={dnsOverrideForm.use_global_defaults ?? false}
-                  onChange={(e) => {
-                    setDnsOverrideForm((current) => ({
-                      ...current,
-                      use_global_defaults: e.target.checked,
-                    }));
-                  }}
+            <div className="flex items-center gap-3">
+              <Label className="mb-0">{t("domains.useGlobalDefaults")}</Label>
+              <Switch
+                checked={dnsOverrideForm.use_global_defaults ?? false}
+                onCheckedChange={(checked) => {
+                  setDnsOverrideForm((current) => ({
+                    ...current,
+                    use_global_defaults: checked,
+                  }));
+                }}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dkimRecordType")}</Label>
+              <Select value={dnsOverrideForm.dkim_record_type ?? "__default__"} onValueChange={(val) => setNullableField("dkim_record_type", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), cname: t("settings.dkimCname"), txt: t("settings.dkimTxt") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="cname">{t("settings.dkimCname")}</SelectItem>
+                  <SelectItem value="txt">{t("settings.dkimTxt")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dkimCnameTarget")}</Label>
+              <Input
+                value={dnsOverrideForm.dkim_cname_target ?? ""}
+                onChange={(e) => setNullableField("dkim_cname_target", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.spfExtraIncludes")}</Label>
+              <Input
+                value={dnsOverrideForm.spf_extra_includes ?? ""}
+                onChange={(e) => setNullableField("spf_extra_includes", e.target.value)}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dmarcPolicy")}</Label>
+              <Select value={dnsOverrideForm.dmarc_policy ?? "__default__"} onValueChange={(val) => setNullableField("dmarc_policy", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), none: t("settings.dmarcPolicyNone"), quarantine: t("settings.dmarcPolicyQuarantine"), reject: t("settings.dmarcPolicyReject") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="none">{t("settings.dmarcPolicyNone")}</SelectItem>
+                  <SelectItem value="quarantine">{t("settings.dmarcPolicyQuarantine")}</SelectItem>
+                  <SelectItem value="reject">{t("settings.dmarcPolicyReject")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dmarcSp")}</Label>
+              <Select value={dnsOverrideForm.dmarc_sp ?? "__default__"} onValueChange={(val) => setNullableField("dmarc_sp", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), none: t("settings.dmarcPolicyNone"), quarantine: t("settings.dmarcPolicyQuarantine"), reject: t("settings.dmarcPolicyReject") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="none">{t("settings.dmarcPolicyNone")}</SelectItem>
+                  <SelectItem value="quarantine">{t("settings.dmarcPolicyQuarantine")}</SelectItem>
+                  <SelectItem value="reject">{t("settings.dmarcPolicyReject")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dmarcPct")}</Label>
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                value={dnsOverrideForm.dmarc_pct ?? ""}
+                onChange={(e) => setNullableNumberField("dmarc_pct", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dmarcRua")}</Label>
+              <Input
+                value={dnsOverrideForm.dmarc_rua ?? ""}
+                onChange={(e) => setNullableField("dmarc_rua", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.dmarcRuf")}</Label>
+              <Input
+                value={dnsOverrideForm.dmarc_ruf ?? ""}
+                onChange={(e) => setNullableField("dmarc_ruf", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dmarcAdkim")}</Label>
+              <Select value={dnsOverrideForm.dmarc_adkim ?? "__default__"} onValueChange={(val) => setNullableField("dmarc_adkim", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), r: t("domains.dmarcAlignRelaxed"), s: t("domains.dmarcAlignStrict") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="r">{t("domains.dmarcAlignRelaxed")}</SelectItem>
+                  <SelectItem value="s">{t("domains.dmarcAlignStrict")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dmarcAspf")}</Label>
+              <Select value={dnsOverrideForm.dmarc_aspf ?? "__default__"} onValueChange={(val) => setNullableField("dmarc_aspf", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), r: t("domains.dmarcAlignRelaxed"), s: t("domains.dmarcAlignStrict") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="r">{t("domains.dmarcAlignRelaxed")}</SelectItem>
+                  <SelectItem value="s">{t("domains.dmarcAlignStrict")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dmarcFo")}</Label>
+              <Input
+                value={dnsOverrideForm.dmarc_fo ?? ""}
+                onChange={(e) => setNullableField("dmarc_fo", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dmarcRf")}</Label>
+              <Input
+                value={dnsOverrideForm.dmarc_rf ?? ""}
+                onChange={(e) => setNullableField("dmarc_rf", e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("domains.dmarcRi")}</Label>
+              <Input
+                type="number"
+                min={0}
+                value={dnsOverrideForm.dmarc_ri ?? ""}
+                onChange={(e) => setNullableNumberField("dmarc_ri", e.target.value)}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.mtaStsMode")}</Label>
+              <Select value={dnsOverrideForm.mta_sts_mode ?? "__default__"} onValueChange={(val) => setNullableField("mta_sts_mode", val === "__default__" || val === null ? "" : val)} items={{ __default__: t("domains.globalDefault"), testing: t("settings.mtaStsTesting"), enforce: t("settings.mtaStsEnforce"), none: t("settings.mtaStsNone") }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={t("domains.globalDefault")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__default__">{t("domains.globalDefault")}</SelectItem>
+                  <SelectItem value="testing">{t("settings.mtaStsTesting")}</SelectItem>
+                  <SelectItem value="enforce">{t("settings.mtaStsEnforce")}</SelectItem>
+                  <SelectItem value="none">{t("settings.mtaStsNone")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>{t("settings.tlsRptRua")}</Label>
+              <Input
+                value={dnsOverrideForm.tls_rpt_rua ?? ""}
+                onChange={(e) => setNullableField("tls_rpt_rua", e.target.value)}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-3">
+              <h3 className="text-sm font-semibold">{t("domains.rawOverrides")}</h3>
+              <p className="text-sm text-muted-foreground">
+                {t("domains.rawOverridesIntro")}
+              </p>
+
+              <div className="space-y-1.5">
+                <Label>{t("domains.rawSpf")}</Label>
+                <Textarea
+                  value={dnsOverrideForm.raw_spf ?? ""}
+                  onChange={(e) => setNullableField("raw_spf", e.target.value)}
                 />
-              </FormControl>
+              </div>
+              {dnsOverrideForm.raw_spf ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t("domains.rawOverrideActive")}</AlertDescription>
+                </Alert>
+              ) : null}
 
-              <Divider />
-
-              <FormControl>
-                <FormLabel>{t("settings.dkimRecordType")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.dkim_record_type ?? ""}
-                  onChange={(e) => setNullableField("dkim_record_type", e.target.value)}
-                >
-                  <option value="cname">{t("settings.dkimCname")}</option>
-                  <option value="txt">{t("settings.dkimTxt")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dkimCnameTarget")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.dkim_cname_target ?? ""}
-                  onChange={(e) => setNullableField("dkim_cname_target", e.target.value)}
+              <div className="space-y-1.5">
+                <Label>{t("domains.rawDkim")}</Label>
+                <Textarea
+                  value={dnsOverrideForm.raw_dkim ?? ""}
+                  onChange={(e) => setNullableField("raw_dkim", e.target.value)}
                 />
-              </FormControl>
+              </div>
+              {dnsOverrideForm.raw_dkim ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t("domains.rawOverrideActive")}</AlertDescription>
+                </Alert>
+              ) : null}
 
-              <FormControl>
-                <FormLabel>{t("settings.spfExtraIncludes")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.spf_extra_includes ?? ""}
-                  onChange={(e) => setNullableField("spf_extra_includes", e.target.value)}
+              <div className="space-y-1.5">
+                <Label>{t("domains.rawDmarc")}</Label>
+                <Textarea
+                  value={dnsOverrideForm.raw_dmarc ?? ""}
+                  onChange={(e) => setNullableField("raw_dmarc", e.target.value)}
                 />
-              </FormControl>
+              </div>
+              {dnsOverrideForm.raw_dmarc ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t("domains.rawOverrideActive")}</AlertDescription>
+                </Alert>
+              ) : null}
 
-              <Divider />
-
-              <FormControl>
-                <FormLabel>{t("settings.dmarcPolicy")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.dmarc_policy ?? ""}
-                  onChange={(e) => setNullableField("dmarc_policy", e.target.value)}
-                >
-                  <option value="none">{t("settings.dmarcPolicyNone")}</option>
-                  <option value="quarantine">{t("settings.dmarcPolicyQuarantine")}</option>
-                  <option value="reject">{t("settings.dmarcPolicyReject")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("settings.dmarcSp")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.dmarc_sp ?? ""}
-                  onChange={(e) => setNullableField("dmarc_sp", e.target.value)}
-                >
-                  <option value="none">{t("settings.dmarcPolicyNone")}</option>
-                  <option value="quarantine">{t("settings.dmarcPolicyQuarantine")}</option>
-                  <option value="reject">{t("settings.dmarcPolicyReject")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("settings.dmarcPct")}</FormLabel>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={dnsOverrideForm.dmarc_pct ?? ""}
-                  onChange={(e) => setNullableNumberField("dmarc_pct", e.target.value)}
+              <div className="space-y-1.5">
+                <Label>{t("domains.rawMtaSts")}</Label>
+                <Textarea
+                  value={dnsOverrideForm.raw_mta_sts ?? ""}
+                  onChange={(e) => setNullableField("raw_mta_sts", e.target.value)}
                 />
-              </FormControl>
+              </div>
+              {dnsOverrideForm.raw_mta_sts ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t("domains.rawOverrideActive")}</AlertDescription>
+                </Alert>
+              ) : null}
 
-              <FormControl>
-                <FormLabel>{t("settings.dmarcRua")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.dmarc_rua ?? ""}
-                  onChange={(e) => setNullableField("dmarc_rua", e.target.value)}
+              <div className="space-y-1.5">
+                <Label>{t("domains.rawTlsRpt")}</Label>
+                <Textarea
+                  value={dnsOverrideForm.raw_tls_rpt ?? ""}
+                  onChange={(e) => setNullableField("raw_tls_rpt", e.target.value)}
                 />
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("settings.dmarcRuf")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.dmarc_ruf ?? ""}
-                  onChange={(e) => setNullableField("dmarc_ruf", e.target.value)}
-                />
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dmarcAdkim")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.dmarc_adkim ?? ""}
-                  onChange={(e) => setNullableField("dmarc_adkim", e.target.value)}
-                >
-                  <option value="r">{t("domains.dmarcAlignRelaxed")}</option>
-                  <option value="s">{t("domains.dmarcAlignStrict")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dmarcAspf")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.dmarc_aspf ?? ""}
-                  onChange={(e) => setNullableField("dmarc_aspf", e.target.value)}
-                >
-                  <option value="r">{t("domains.dmarcAlignRelaxed")}</option>
-                  <option value="s">{t("domains.dmarcAlignStrict")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dmarcFo")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.dmarc_fo ?? ""}
-                  onChange={(e) => setNullableField("dmarc_fo", e.target.value)}
-                />
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dmarcRf")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.dmarc_rf ?? ""}
-                  onChange={(e) => setNullableField("dmarc_rf", e.target.value)}
-                />
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("domains.dmarcRi")}</FormLabel>
-                <Input
-                  type="number"
-                  min={0}
-                  value={dnsOverrideForm.dmarc_ri ?? ""}
-                  onChange={(e) => setNullableNumberField("dmarc_ri", e.target.value)}
-                />
-              </FormControl>
-
-              <Divider />
-
-              <FormControl>
-                <FormLabel>{t("settings.mtaStsMode")}</FormLabel>
-                <Select
-                  placeholder={t("domains.globalDefault")}
-                  value={dnsOverrideForm.mta_sts_mode ?? ""}
-                  onChange={(e) => setNullableField("mta_sts_mode", e.target.value)}
-                >
-                  <option value="testing">{t("settings.mtaStsTesting")}</option>
-                  <option value="enforce">{t("settings.mtaStsEnforce")}</option>
-                  <option value="none">{t("settings.mtaStsNone")}</option>
-                </Select>
-              </FormControl>
-
-              <FormControl>
-                <FormLabel>{t("settings.tlsRptRua")}</FormLabel>
-                <Input
-                  value={dnsOverrideForm.tls_rpt_rua ?? ""}
-                  onChange={(e) => setNullableField("tls_rpt_rua", e.target.value)}
-                />
-              </FormControl>
-
-              <Divider />
-
-              <VStack align="stretch" spacing={3}>
-                <Heading size="sm">{t("domains.rawOverrides")}</Heading>
-                <Text fontSize="sm" color={semanticTokens.color.text.muted}>
-                  {t("domains.rawOverridesIntro")}
-                </Text>
-
-                <FormControl>
-                  <FormLabel>{t("domains.rawSpf")}</FormLabel>
-                  <Textarea
-                    value={dnsOverrideForm.raw_spf ?? ""}
-                    onChange={(e) => setNullableField("raw_spf", e.target.value)}
-                  />
-                </FormControl>
-                {dnsOverrideForm.raw_spf ? (
-                  <Alert status="warning" borderRadius="md">
-                    <AlertIcon />
-                    {t("domains.rawOverrideActive")}
-                  </Alert>
-                ) : null}
-
-                <FormControl>
-                  <FormLabel>{t("domains.rawDkim")}</FormLabel>
-                  <Textarea
-                    value={dnsOverrideForm.raw_dkim ?? ""}
-                    onChange={(e) => setNullableField("raw_dkim", e.target.value)}
-                  />
-                </FormControl>
-                {dnsOverrideForm.raw_dkim ? (
-                  <Alert status="warning" borderRadius="md">
-                    <AlertIcon />
-                    {t("domains.rawOverrideActive")}
-                  </Alert>
-                ) : null}
-
-                <FormControl>
-                  <FormLabel>{t("domains.rawDmarc")}</FormLabel>
-                  <Textarea
-                    value={dnsOverrideForm.raw_dmarc ?? ""}
-                    onChange={(e) => setNullableField("raw_dmarc", e.target.value)}
-                  />
-                </FormControl>
-                {dnsOverrideForm.raw_dmarc ? (
-                  <Alert status="warning" borderRadius="md">
-                    <AlertIcon />
-                    {t("domains.rawOverrideActive")}
-                  </Alert>
-                ) : null}
-
-                <FormControl>
-                  <FormLabel>{t("domains.rawMtaSts")}</FormLabel>
-                  <Textarea
-                    value={dnsOverrideForm.raw_mta_sts ?? ""}
-                    onChange={(e) => setNullableField("raw_mta_sts", e.target.value)}
-                  />
-                </FormControl>
-                {dnsOverrideForm.raw_mta_sts ? (
-                  <Alert status="warning" borderRadius="md">
-                    <AlertIcon />
-                    {t("domains.rawOverrideActive")}
-                  </Alert>
-                ) : null}
-
-                <FormControl>
-                  <FormLabel>{t("domains.rawTlsRpt")}</FormLabel>
-                  <Textarea
-                    value={dnsOverrideForm.raw_tls_rpt ?? ""}
-                    onChange={(e) => setNullableField("raw_tls_rpt", e.target.value)}
-                  />
-                </FormControl>
-                {dnsOverrideForm.raw_tls_rpt ? (
-                  <Alert status="warning" borderRadius="md">
-                    <AlertIcon />
-                    {t("domains.rawOverrideActive")}
-                  </Alert>
-                ) : null}
-              </VStack>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <HStack spacing={2}>
+              </div>
+              {dnsOverrideForm.raw_tls_rpt ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t("domains.rawOverrideActive")}</AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+          </div>
+          <DialogFooter>
+            <div className="flex items-center gap-2">
               <Button
-                variant="outline"
-                colorScheme="red"
+                variant="destructive"
                 onClick={handleResetDnsOverrides}
-                isLoading={deleteDnsOverrides.isPending}
+                disabled={deleteDnsOverrides.isPending}
               >
+                {deleteDnsOverrides.isPending && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
                 {t("domains.dnsOverridesReset")}
               </Button>
-              <Button onClick={onOverridesClose}>{t("common.cancel")}</Button>
+              <Button variant="outline" onClick={() => setIsOverridesOpen(false)}>
+                {t("common.cancel")}
+              </Button>
               <Button
-                colorScheme="brand"
                 onClick={handleSaveDnsOverrides}
-                isLoading={upsertDnsOverrides.isPending}
+                disabled={upsertDnsOverrides.isPending}
               >
+                {upsertDnsOverrides.isPending && (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                )}
                 {t("common.save")}
               </Button>
-            </HStack>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

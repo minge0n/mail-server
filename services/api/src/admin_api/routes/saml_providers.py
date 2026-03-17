@@ -7,12 +7,18 @@ Includes debug assertion tool (10C-05) for troubleshooting SAML integrations.
 """
 
 import base64
+import datetime
 import logging
 import uuid
 import xml.etree.ElementTree as ET
 from typing import Any
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.x509.oid import NameOID
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import Response as RawResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -149,6 +155,60 @@ def _parse_idp_metadata(xml_str: str) -> dict[str, Any]:
     }
 
 
+def _generate_sp_certificate(slug: str) -> tuple[str, str]:
+    """Generate a self-signed X.509 certificate and RSA key pair for SAML SP.
+
+    Args:
+        slug: Provider slug, used in the certificate CN.
+
+    Returns:
+        Tuple of (cert_pem, private_key_pem) as strings.
+    """
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+    subject = issuer = x509.Name(
+        [
+            x509.NameAttribute(NameOID.COMMON_NAME, f"mail-server SAML SP ({slug})"),
+            x509.NameAttribute(NameOID.ORGANIZATION_NAME, "mail-server"),
+        ]
+    )
+
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(issuer)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(datetime.datetime.now(datetime.UTC))
+        .not_valid_after(datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=3650))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                key_encipherment=True,
+                content_commitment=False,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=False,
+                crl_sign=False,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .sign(key, hashes.SHA256())
+    )
+
+    cert_pem = cert.public_bytes(serialization.Encoding.PEM).decode()
+    key_pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+
+    return cert_pem, key_pem
+
+
 def _generate_sp_metadata_xml(provider: SamlProvider) -> str:
     """Generate SP metadata XML for the given SAML provider."""
     entity_id = provider.sp_entity_id or f"urn:mail-server:saml:{provider.slug}"
@@ -163,26 +223,32 @@ def _generate_sp_metadata_xml(provider: SamlProvider) -> str:
     ]
 
     if provider.sp_x509_cert:
-        xml_parts.extend([
-            '    <md:KeyDescriptor use="signing">',
-            f'      <ds:KeyInfo xmlns:ds="{_DS_NS}">',
-            "        <ds:X509Data>",
-            f"          <ds:X509Certificate>{provider.sp_x509_cert}</ds:X509Certificate>",
-            "        </ds:X509Data>",
-            "      </ds:KeyInfo>",
-            "    </md:KeyDescriptor>",
-        ])
+        xml_parts.extend(
+            [
+                '    <md:KeyDescriptor use="signing">',
+                f'      <ds:KeyInfo xmlns:ds="{_DS_NS}">',
+                "        <ds:X509Data>",
+                f"          <ds:X509Certificate>{provider.sp_x509_cert}</ds:X509Certificate>",
+                "        </ds:X509Data>",
+                "      </ds:KeyInfo>",
+                "    </md:KeyDescriptor>",
+            ]
+        )
 
-    xml_parts.extend([
-        '    <md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat>',
-        f'    <md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"'
-        f' Location="{acs_url}" index="0" isDefault="true"/>',
-    ])
+    xml_parts.extend(
+        [
+            "    <md:NameIDFormat>urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress</md:NameIDFormat>",
+            f'    <md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"'
+            f' Location="{acs_url}" index="0" isDefault="true"/>',
+        ]
+    )
 
-    xml_parts.extend([
-        "  </md:SPSSODescriptor>",
-        "</md:EntityDescriptor>",
-    ])
+    xml_parts.extend(
+        [
+            "  </md:SPSSODescriptor>",
+            "</md:EntityDescriptor>",
+        ]
+    )
 
     return "\n".join(xml_parts)
 
@@ -202,9 +268,7 @@ async def create_saml_provider(
 
     Returns 409 if a provider with the same slug already exists.
     """
-    existing = await session.execute(
-        select(SamlProvider).where(SamlProvider.slug == body.slug)
-    )
+    existing = await session.execute(select(SamlProvider).where(SamlProvider.slug == body.slug))
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status_code=409, detail="SAML provider slug already exists")
 
@@ -239,6 +303,12 @@ async def create_saml_provider(
 
     if body.sp_private_key:
         provider.set_sp_private_key(body.sp_private_key)
+
+    # Auto-generate SP certificate if not provided
+    if not body.sp_x509_cert:
+        cert_pem, key_pem = _generate_sp_certificate(body.slug)
+        provider.sp_x509_cert = cert_pem
+        provider.set_sp_private_key(key_pem)
 
     session.add(provider)
     await session.flush()
@@ -359,9 +429,7 @@ async def import_saml_metadata(
     Returns 422 if the metadata XML is invalid or missing required elements.
     """
     # Check slug uniqueness
-    existing = await session.execute(
-        select(SamlProvider).where(SamlProvider.slug == body.slug)
-    )
+    existing = await session.execute(select(SamlProvider).where(SamlProvider.slug == body.slug))
     if existing.scalar_one_or_none() is not None:
         raise HTTPException(status_code=409, detail="SAML provider slug already exists")
 
@@ -382,13 +450,16 @@ async def import_saml_metadata(
         display_order=body.display_order,
     )
 
+    # Auto-generate SP certificate for imported providers
+    cert_pem, key_pem = _generate_sp_certificate(body.slug)
+    provider.sp_x509_cert = cert_pem
+    provider.set_sp_private_key(key_pem)
+
     session.add(provider)
     await session.flush()
     await session.refresh(provider)
 
-    logger.info(
-        "SAML provider created from metadata: %s (slug=%s)", body.name, body.slug
-    )
+    logger.info("SAML provider created from metadata: %s (slug=%s)", body.name, body.slug)
     return _provider_to_response(provider)
 
 
@@ -461,13 +532,9 @@ async def test_saml_config(
 
     # Check signing configuration
     if provider.authn_requests_signed and provider.sp_private_key_encrypted is None:
-        errors.append(
-            "AuthnRequest signing is enabled but no SP private key is configured"
-        )
+        errors.append("AuthnRequest signing is enabled but no SP private key is configured")
     if provider.authn_requests_signed and not provider.sp_x509_cert:
-        warnings.append(
-            "AuthnRequest signing is enabled but no SP certificate is configured"
-        )
+        warnings.append("AuthnRequest signing is enabled but no SP certificate is configured")
 
     # Check IdP SLO URL
     if not provider.idp_slo_url:
@@ -479,23 +546,15 @@ async def test_saml_config(
 
     # 10C-02: Check encrypted assertion configuration
     if provider.want_assertions_encrypted and provider.sp_private_key_encrypted is None:
-        errors.append(
-            "Encrypted assertions enabled but no SP private key configured"
-        )
+        errors.append("Encrypted assertions enabled but no SP private key configured")
     if provider.want_name_id_encrypted and provider.sp_private_key_encrypted is None:
-        errors.append(
-            "Encrypted NameID enabled but no SP private key configured"
-        )
+        errors.append("Encrypted NameID enabled but no SP private key configured")
 
     # 10C-04: Check group-to-role mapping consistency
     if provider.sync_roles_on_login and not provider.group_role_mapping:
-        warnings.append(
-            "Role sync on login is enabled but no group-to-role mapping configured"
-        )
+        warnings.append("Role sync on login is enabled but no group-to-role mapping configured")
     if provider.group_role_mapping and not provider.attr_groups:
-        warnings.append(
-            "Group-to-role mapping configured but attr_groups is not set"
-        )
+        warnings.append("Group-to-role mapping configured but attr_groups is not set")
 
     # 10C-03: Check multi-cert
     if provider.idp_x509_cert_multi:
@@ -518,6 +577,60 @@ async def test_saml_config(
         "sp_entity_id": provider.sp_entity_id or f"urn:mail-server:saml:{provider.slug}",
         "sso_url": provider.idp_sso_url,
     }
+
+
+# ---------------------------------------------------------------------------
+# SP Certificate Management
+# ---------------------------------------------------------------------------
+
+
+@router.get("/{provider_id}/sp-certificate")
+async def download_sp_certificate(
+    provider_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: dict[str, Any] = Depends(require_dashboard_access),
+) -> RawResponse:
+    """Download the SP certificate as a PEM file."""
+    provider = await session.get(SamlProvider, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="SAML provider not found")
+    if not provider.sp_x509_cert:
+        raise HTTPException(status_code=404, detail="No SP certificate configured")
+
+    return RawResponse(
+        content=provider.sp_x509_cert,
+        media_type="application/x-pem-file",
+        headers={"Content-Disposition": f'attachment; filename="sp-{provider.slug}.crt"'},
+    )
+
+
+@router.post(
+    "/{provider_id}/sp-certificate/regenerate",
+    response_model=SamlProviderResponse,
+)
+async def regenerate_sp_certificate(
+    provider_id: uuid.UUID,
+    session: AsyncSession = Depends(get_session),
+    user: dict[str, Any] = Depends(require_dashboard_access),
+) -> dict[str, Any]:
+    """Regenerate the SP certificate and private key.
+
+    Generates a new self-signed X.509 certificate.  The old certificate
+    is replaced — you must re-upload the new SP metadata to your IdP.
+    """
+    provider = await session.get(SamlProvider, provider_id)
+    if provider is None:
+        raise HTTPException(status_code=404, detail="SAML provider not found")
+
+    cert_pem, key_pem = _generate_sp_certificate(provider.slug)
+    provider.sp_x509_cert = cert_pem
+    provider.set_sp_private_key(key_pem)
+
+    await session.flush()
+    await session.refresh(provider)
+
+    logger.info("SP certificate regenerated for SAML provider: %s", provider.slug)
+    return _provider_to_response(provider)
 
 
 # ---------------------------------------------------------------------------
@@ -629,14 +742,10 @@ def _parse_saml_response_debug(
         result["parsed"]["root_tag"] = root.tag
 
         # Check for encrypted assertion
-        encrypted_assertions = root.findall(
-            f".//{{{_SAML_NS}}}EncryptedAssertion"
-        )
+        encrypted_assertions = root.findall(f".//{{{_SAML_NS}}}EncryptedAssertion")
         if encrypted_assertions:
             result["is_encrypted"] = True
-            result["parsed"]["encrypted_assertion_count"] = len(
-                encrypted_assertions
-            )
+            result["parsed"]["encrypted_assertion_count"] = len(encrypted_assertions)
 
             # Attempt decryption if SP private key is available
             if provider is not None:
@@ -645,16 +754,12 @@ def _parse_saml_response_debug(
                     try:
                         from onelogin.saml2.utils import OneLogin_Saml2_Utils
 
-                        enc_data = encrypted_assertions[0].find(
-                            f"{{{_XENC_NS}}}EncryptedData"
-                        )
+                        enc_data = encrypted_assertions[0].find(f"{{{_XENC_NS}}}EncryptedData")
                         if enc_data is not None:
-                            decrypted = OneLogin_Saml2_Utils.decrypt_element(
-                                enc_data, sp_key
-                            )
+                            decrypted = OneLogin_Saml2_Utils.decrypt_element(enc_data, sp_key)
                             if decrypted is not None:
-                                result["parsed"]["decrypted_assertion"] = (
-                                    ET.tostring(decrypted, encoding="unicode")
+                                result["parsed"]["decrypted_assertion"] = ET.tostring(
+                                    decrypted, encoding="unicode"
                                 )
                     except Exception as dec_exc:
                         result["parsed"]["decryption_error"] = str(dec_exc)
@@ -665,9 +770,7 @@ def _parse_saml_response_debug(
             result["issuer"] = issuer.text
 
         # Status
-        status_code = root.find(
-            f".//{{{_SAMLP_NS}}}Status/{{{_SAMLP_NS}}}StatusCode"
-        )
+        status_code = root.find(f".//{{{_SAMLP_NS}}}Status/{{{_SAMLP_NS}}}StatusCode")
         if status_code is not None:
             result["parsed"]["status_code"] = status_code.get("Value", "")
 
@@ -675,9 +778,7 @@ def _parse_saml_response_debug(
         assertion = root.find(f".//{{{_SAML_NS}}}Assertion")
         if assertion is not None:
             # NameID
-            name_id_el = assertion.find(
-                f".//{{{_SAML_NS}}}Subject/{{{_SAML_NS}}}NameID"
-            )
+            name_id_el = assertion.find(f".//{{{_SAML_NS}}}Subject/{{{_SAML_NS}}}NameID")
             if name_id_el is not None:
                 result["name_id"] = {
                     "value": name_id_el.text,
@@ -698,23 +799,14 @@ def _parse_saml_response_debug(
             )
             for attr in attr_stmts:
                 attr_name = attr.get("Name", "unknown")
-                values = [
-                    v.text or ""
-                    for v in attr.findall(f"{{{_SAML_NS}}}AttributeValue")
-                ]
+                values = [v.text or "" for v in attr.findall(f"{{{_SAML_NS}}}AttributeValue")]
                 result["attributes"][attr_name] = values
 
             # SessionIndex
-            authn_stmt = assertion.find(
-                f".//{{{_SAML_NS}}}AuthnStatement"
-            )
+            authn_stmt = assertion.find(f".//{{{_SAML_NS}}}AuthnStatement")
             if authn_stmt is not None:
-                result["parsed"]["session_index"] = authn_stmt.get(
-                    "SessionIndex", ""
-                )
-                result["parsed"]["authn_instant"] = authn_stmt.get(
-                    "AuthnInstant", ""
-                )
+                result["parsed"]["session_index"] = authn_stmt.get("SessionIndex", "")
+                result["parsed"]["authn_instant"] = authn_stmt.get("AuthnInstant", "")
 
     except ET.ParseError as parse_exc:
         result["error"] = f"XML parse error: {parse_exc}"

@@ -2,34 +2,151 @@
 
 A self-hosted, all-in-one mail server platform built on Python asyncio. SMTP inbound/outbound, IMAP, authentication, and spam filtering run as independent microservices, deployed via Docker Compose with per-service horizontal scaling.
 
-All server configuration is managed through the **Admin Dashboard** — no YAML file editing required.
+All server configuration is managed through the **Admin Dashboard** and stored in the database. No YAML file editing required after initial boot.
+
+## Quick Start
+
+### Prerequisites
+
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose v2+
+- `openssl` (for JWT key generation during setup)
+
+### 1. Run the setup script
+
+```bash
+./setup.sh
+```
+
+The script asks for the environment (`dev` or `prod`) and generates a minimal `.env` containing only infrastructure credentials:
+
+| Generated | Dev | Prod |
+|-----------|-----|------|
+| PostgreSQL password | `devpassword` | Random 32-char |
+| Redis password | `change-me` | Random 32-char |
+| Kafka cluster ID | Random | Random |
+| JWT RS256 key pair | `./certs/jwt-{private,public}.pem` | Same |
+
+No application-level config (hostname, admin account, domains, language) is stored in `.env`. Those are all set through the web-based setup wizard.
+
+### 2. Start the server
+
+```bash
+docker compose up -d --build
+```
+
+On first boot:
+1. PostgreSQL, Redis, Kafka start and become healthy
+2. Database migrations run (`alembic upgrade head`)
+3. API service starts in **setup mode** — only `/health` and `/setup/*` endpoints respond; everything else returns `503 Setup not completed`
+
+### 3. Complete the onboarding wizard
+
+Open **http://localhost:3000** in your browser. The dashboard detects that setup is incomplete and shows a WordPress-style wizard:
+
+| Step | What you configure |
+|------|--------------------|
+| Welcome | Language (English / Korean) |
+| Admin Account | Username, email, password |
+| Server Config | Hostname (e.g. `mail.example.com`), server mode (inbound/outbound/both) |
+| Domain | First mail domain (e.g. `example.com`) |
+| Review | Confirm and complete |
+
+When you click **Complete Setup**, the API provisions everything in a single transaction:
+- Seeds RBAC (5 built-in roles, 14 policies)
+- Seeds default server config from `config.seed.yaml`
+- Creates admin user with `super_admin` + `mailbox_user` roles
+- Creates the domain and admin's personal mailbox with default IMAP folders
+- Marks setup as completed (`system.setup_completed = true`)
+
+After completion, the setup wizard redirects to the login page. All further configuration happens through the Admin Dashboard.
+
+### 4. Log in
+
+Use the admin credentials you just created in the wizard. Admins land on `/admin`, regular users on `/portal`.
 
 ## Architecture
 
+```mermaid
+---
+config:
+  theme: dark
+---
+graph TB
+  subgraph external["External"]
+    MTA["Remote MTA<br/>(other mail servers)"]
+    Client["Mail Clients<br/>(Thunderbird, etc.)"]
+    Browser["Browser"]
+  end
+
+  subgraph docker["Docker Compose"]
+
+    subgraph infra["Infrastructure"]
+      PG[("PostgreSQL 16")]
+      Kafka["Apache Kafka<br/>(KRaft)"]
+      Redis["Redis 7"]
+    end
+
+    subgraph app["Application Services"]
+      SMTP_IN["smtp-inbound<br/><i>:25</i>"]
+      SMTP_OUT["smtp-outbound<br/><i>:587, :465</i>"]
+      IMAP["imap<br/><i>:993</i>"]
+      Filter["filter"]
+      Auth["auth<br/><i>:8081 internal</i>"]
+      API["api<br/><i>:8080</i>"]
+    end
+
+    subgraph frontend["Frontend"]
+      Dashboard["dashboard<br/><i>:3000</i><br/>React + Chakra UI"]
+    end
+
+    %% Inbound mail flow
+    MTA -- "Port 25" --> SMTP_IN
+    SMTP_IN -- "mail.inbound" --> Kafka
+    Kafka -- "mail.inbound" --> Filter
+    Filter -- "mail.filtered" --> Kafka
+    Kafka -- "mail.filtered" --> PG
+
+    %% Outbound mail flow
+    Client -- "Port 587/465" --> SMTP_OUT
+    Kafka -- "mail.outbound" --> SMTP_OUT
+    SMTP_OUT --> MTA
+
+    %% IMAP
+    Client -- "Port 993" --> IMAP
+    IMAP --> PG
+    Redis -. "IDLE notify<br/>(Pub/Sub)" .-> IMAP
+
+    %% Dashboard & API
+    Browser -- "Port 3000" --> Dashboard
+    Dashboard --> API
+    API --> Auth
+    API --> PG
+    API --> Kafka
+    API --> Redis
+
+    %% Auth
+    Auth --> PG
+    Auth --> Redis
+
+    %% Auth providers
+    Auth -. "OIDC / SAML" .-> ExtIdP["External IdP<br/>(Google, Okta, ...)"]
+
+    %% Config propagation
+    API -- "config.changes" --> Kafka
+    Kafka -. "config.changes" .-> SMTP_IN
+    Kafka -. "config.changes" .-> SMTP_OUT
+    Kafka -. "config.changes" .-> Filter
+    Kafka -. "config.changes" .-> Auth
+
+    %% Filter to DB
+    Filter --> PG
+    Filter --> Redis
+    SMTP_IN --> Redis
+    SMTP_OUT --> PG
+  end
 ```
-                 ┌──────────────────────────────────────────────────────┐
-                 │                   Docker Compose                     │
-                 │                                                      │
- Port 25 ───────→  smtp-inbound ──→ Kafka [mail.inbound] ──→ filter    │
-                 │                                              │       │
- Port 587 ──────→  smtp-outbound ←─ Kafka [mail.outbound] ←────┘       │
- Port 465 ──────→  (implicit TLS)                               │       │
-                 │      ↑                                       │       │
-                 │      └── Kafka [mail.filtered] ──────────────┘       │
-                 │                                              ↓       │
- Port 993 ──────→  imap ──────────────────────────────→ PostgreSQL      │
-                 │                                              ↑       │
- Port 3000 ─────→  dashboard (React + Chakra UI)                │       │
-                 │      ↓                                       │       │
- Port 8080 ─────→  api ────→ auth ──────────────────────────────┘       │
-                 │             │                                        │
-                 │             ├── Local (Argon2id)                      │
-                 │             ├── OIDC (Google, GitHub, Keycloak, ...)  │
-                 │             └── API Keys (SMTP/IMAP app passwords)   │
-                 │                                                      │
-                 │   Kafka (message pipeline)   Redis (cache + Pub/Sub) │
-                 └──────────────────────────────────────────────────────┘
-```
+
+> Source: [`docs/architecture.mmd`](docs/architecture.mmd)
 
 ### Services
 
@@ -38,10 +155,10 @@ All server configuration is managed through the **Admin Dashboard** — no YAML 
 | `smtp-inbound` | 25 | Receive external mail, validation, publish to Kafka |
 | `smtp-outbound` | 587, 465 | Submission (STARTTLS + implicit TLS), relay/direct MX delivery, DKIM signing |
 | `imap` | 993 | IMAP4rev1/rev2, IDLE (Redis Pub/Sub), full SEARCH |
-| `filter` | — | Spam filter pipeline (SPF, DKIM, DMARC, RBL, header analysis) |
-| `auth` | 8081 | Authentication (Local + OIDC), JWT RS256, API key verification, RBAC engine |
-| `api` | 8080 | Admin REST API (dashboard backend), config CRUD, i18n |
-| `dashboard` | 3000 | Admin UI (React + Chakra UI + TypeScript), Korean/English |
+| `filter` | internal | Spam filter pipeline (SPF, DKIM, DMARC, ARC, RBL, header/body/URL analysis) |
+| `auth` | 8081 | Authentication (Local + OIDC + SAML), JWT RS256, API key verification, RBAC engine |
+| `api` | 8080 | Admin REST API (dashboard backend), config CRUD, setup wizard, i18n |
+| `dashboard` | 3000 | Admin ERP + User Portal (React + Chakra UI + TypeScript), Korean/English |
 
 ### Infrastructure
 
@@ -51,152 +168,204 @@ All server configuration is managed through the **Admin Dashboard** — no YAML 
 | Apache Kafka (KRaft) | Durable message pipeline, config change propagation |
 | Redis 7 | Cache, rate limiting, IMAP IDLE notifications (Pub/Sub) |
 
-## Key Design Decisions
+## Configuration Philosophy
 
-- **Config in DB, not YAML** — All settings stored in PostgreSQL `server_config`, changed via Dashboard, propagated via Kafka `config.changes` topic
-- **AWS IAM-like RBAC** — Permissions via Role-Policy (Explicit Deny > Explicit Allow > Implicit Deny), no simple `role: admin|user` field
-- **Mailbox as first-class entity** — Separate from User. Types: personal, shared, system. Aliases point to Mailboxes (not Users)
-- **API keys** — App-specific passwords for SMTP/IMAP (`ms_` prefix, Argon2id hashed, protocol-scoped)
-- **Generic OIDC** — Google, GitHub, Keycloak, etc. all connect as standard OIDC providers (no dedicated adapters)
-- **Admin-only dashboard** — No webmail or end-user mailbox UI
+```
+┌─────────────┐     ┌──────────────────┐     ┌──────────────────────────────┐
+│  setup.sh   │────→│  .env            │────→│  Docker Compose              │
+│  (one-time) │     │  infra creds only│     │  PostgreSQL, Redis, Kafka    │
+└─────────────┘     └──────────────────┘     └──────────────────────────────┘
+
+┌─────────────┐     ┌──────────────────┐     ┌──────────────────────────────┐
+│  Setup      │────→│  POST /setup/    │────→│  DB: server_config table     │
+│  Wizard     │     │  complete        │     │  + users, domains, mailboxes │
+└─────────────┘     └──────────────────┘     └──────────────────────────────┘
+
+┌─────────────┐     ┌──────────────────┐     ┌──────────────────────────────┐
+│  Admin      │────→│  REST API        │────→│  DB + Kafka config.changes   │
+│  Dashboard  │     │  (CRUD)          │     │  → all services reflect      │
+└─────────────┘     └──────────────────┘     └──────────────────────────────┘
+```
+
+### What goes in `.env` (infrastructure only)
+
+| Variable | Description |
+|----------|-------------|
+| `MAIL_ENV` | `dev` or `prod` |
+| `POSTGRES_PASSWORD` | PostgreSQL password |
+| `REDIS_PASSWORD` | Redis password |
+| `KAFKA_BOOTSTRAP_SERVERS` | Kafka address (default: `kafka:9092`) |
+| `KAFKA_KRAFT_CLUSTER_ID` | KRaft cluster ID |
+
+That's it. No hostname, no admin credentials, no language, no relay settings.
+
+### What goes in the database (everything else)
+
+Managed through the Admin Dashboard after setup:
+
+- Server mode (inbound/outbound/both), hostname, message size limits
+- Domains with DNS verification status
+- Users with full lifecycle (create, suspend, delete, password reset)
+- Mailboxes (personal, shared, system) with quota management
+- Spam filter pipeline with per-filter weights and thresholds
+- Outbound queue monitoring with retry/flush
+- RBAC roles, policies, user assignments
+- API keys for SMTP/IMAP access
+- OIDC and SAML provider configuration
+- TLS certificates (Let's Encrypt ACME)
+- Rate limiting thresholds
+
+Config changes propagate to all services in real-time via Kafka `config.changes` topic.
 
 ## Tech Stack
 
 | Layer | Technologies |
 |-------|-------------|
-| Backend | Python 3.13, asyncio, FastAPI, SQLAlchemy 2.0 (async), asyncpg, aiokafka |
+| Backend | Python 3.12+, asyncio, FastAPI, SQLAlchemy 2.0 (async), asyncpg, aiokafka |
 | Frontend | React 18, TypeScript, Chakra UI, Vite, TanStack Query, react-i18next (ko/en) |
 | Database | PostgreSQL 16+ |
 | Message Broker | Apache Kafka (KRaft mode) |
 | Cache | Redis 7+ |
 | Package Mgmt | uv (Python workspace monorepo), pnpm (TypeScript) |
-| Linting | ruff (lint + format), basedpyright (strict type checking) |
+| Linting | ruff (lint + format), basedpyright (strict type checking), Biome (TS) |
 | Testing | pytest + pytest-asyncio + testcontainers, Vitest |
 | Deploy | Docker Compose |
 
-## Getting Started
+## Development
 
 ### Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/) and Docker Compose v2+
+- Docker and Docker Compose v2+
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - [Node.js 20+](https://nodejs.org/) and [pnpm](https://pnpm.io/) (for dashboard)
 
-### Quick Start (Docker)
+### Common first step
+
+Every dev scenario starts with the same bootstrap:
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/your-org/mail-server.git
-cd mail-server
-
-# 2. Create environment file
-cp .env.example .env
-# Edit .env — set POSTGRES_PASSWORD, REDIS_PASSWORD, MAIL_HOSTNAME,
-#              MAIL_ADMIN_EMAIL, MAIL_ADMIN_PASSWORD
-
-# 3. Build and start all services
-docker compose up -d --build
-
-# 4. Open the Admin Dashboard
-open http://localhost:3000
-```
-
-On first boot, the system automatically:
-1. Runs database migrations
-2. Seeds RBAC roles and policies (5 built-in roles, 14 policies)
-3. Creates the initial admin user with `super_admin` + `mailbox_user` roles
-4. Seeds default config values from `config.seed.yaml`
-
-### Docker Bootstrap Notes
-
-- `migrate` is a one-shot service that runs `alembic upgrade head` and then exits successfully.
-- It is not limited to the very first boot. `docker compose up` may run it again, but Alembic skips already-applied revisions.
-- The initial admin user is created only when the `users` table is empty.
-- `MAIL_ADMIN_EMAIL` and `MAIL_ADMIN_PASSWORD` must be set in `.env` before the first successful bootstrap.
-
-Check migration logs:
-
-```bash
-docker compose logs migrate
-```
-
-Check migration container status:
-
-```bash
-docker compose ps migrate
-```
-
-### Full Reset And Rebootstrap
-
-Use this only when you want a completely fresh local environment, including a new initial admin bootstrap.
-
-```bash
-# One-liner: stop everything, remove containers/networks/volumes, then rebuild and start
-docker compose -f docker-compose.yml -f docker-compose.dev.yml down -v --remove-orphans && docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
-
-# Stop and remove containers
-docker compose down
-
-# Stop and remove containers, networks, and named volumes
-docker compose down -v
-
-# Rebuild and start everything from scratch
-docker compose up --build -d
-```
-
-Notes:
-
-- `docker compose down -v` deletes PostgreSQL and Redis volumes, so all local data is lost.
-- After `down -v`, the next `up --build -d` will rerun `migrate` and recreate the initial admin user from `.env`.
-- To confirm admin bootstrap, watch the auth logs for `Creating initial admin user: <email>`.
-
-### Local Development
-
-```bash
-# 1. Install Python dependencies (all workspace members)
-uv sync
-
-# 2. Install dashboard dependencies
+./setup.sh              # choose "dev"
+uv sync                 # Python deps (all workspace members)
 cd apps/dashboard && pnpm install && cd ../..
+```
 
-# 3. Start infrastructure services only
+---
+
+### Option A — Full Docker (everything in containers)
+
+Backend 코드 수정 없이 전체 스택을 빠르게 띄울 때.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
+```
+
+| What | Where |
+|------|-------|
+| Dashboard | http://localhost:3000 |
+| API | http://localhost:8080 |
+| Auth | http://localhost:8081 |
+| PostgreSQL | localhost:5432 |
+| Redis | localhost:6379 |
+| Kafka | localhost:9092 |
+
+dev override는 소스 볼륨 마운트 (hot-reload), debug 로깅, 인프라 포트 노출을 추가합니다.
+
+---
+
+### Option B — Hybrid (infra in Docker, services local)
+
+Backend 코드를 수정하면서 개발할 때. 인프라만 Docker로, Python 서비스는 로컬에서 실행.
+
+```bash
+# 1. Infra only
 docker compose up -d postgres redis kafka
 
-# 4. Run database migrations
+# 2. Migrations
 uv run alembic -c libs/mail-common/alembic.ini upgrade head
 
-# 5. Start services individually (each in a separate terminal)
-uv run python -m auth_service     # Auth on :8081
-uv run python -m admin_api        # API on :8080
-uv run python -m smtp_inbound     # SMTP on :25
-uv run python -m smtp_outbound    # Submission on :587, :465
-uv run python -m imap_server      # IMAP on :993
-uv run python -m filter_service   # Filter (Kafka consumer)
+# 3. Services (each in a separate terminal)
+uv run python -m auth_service     # :8081
+uv run python -m admin_api        # :8080
+uv run python -m smtp_inbound     # :25
+uv run python -m smtp_outbound    # :587, :465
+uv run python -m imap_server      # :993
+uv run python -m filter_service   # Kafka consumer
 
-# 6. Start the dashboard dev server
-cd apps/dashboard && pnpm run dev  # Dashboard on :3000
+# 4. Dashboard
+cd apps/dashboard && pnpm run dev  # :3999
 ```
+
+모든 서비스를 띄울 필요는 없습니다. 작업 대상 서비스만 실행하면 됩니다. 예를 들어 API + Dashboard만 작업한다면:
+
+```bash
+docker compose up -d postgres redis kafka
+uv run alembic -c libs/mail-common/alembic.ini upgrade head
+uv run python -m auth_service     # API의 JWT 검증에 필요
+uv run python -m admin_api
+cd apps/dashboard && pnpm run dev
+```
+
+---
+
+### Option C — Dashboard only (frontend 작업)
+
+Backend은 Docker로 전부 띄우고, 프론트엔드만 로컬에서 Vite로 개발할 때.
+
+```bash
+# 1. Backend 전체를 Docker로
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
+
+# 2. Dashboard만 로컬 dev server로 (Vite HMR)
+cd apps/dashboard && pnpm run dev
+```
+
+| What | Where | Note |
+|------|-------|------|
+| Vite dev server | http://localhost:3999 | HMR, 여기서 작업 |
+| Docker dashboard | http://localhost:3000 | nginx static, 무시해도 됨 |
+| API (Docker) | http://localhost:8080 | Vite가 프록시 |
+| Auth (Docker) | http://localhost:8081 | Vite가 프록시 |
+
+Vite dev server (`vite.config.ts`)는 자동으로 `/api` -> `:8080`, `/auth` -> `:8081`로 프록시합니다. 프록시 대상은 환경변수로 변경 가능:
+
+```bash
+VITE_DEV_API_TARGET=http://127.0.0.1:8080 \
+VITE_DEV_AUTH_TARGET=http://127.0.0.1:8081 \
+pnpm run dev
+```
+
+---
+
+### Setup wizard in dev
+
+어떤 Option을 쓰든, 처음 실행하면 setup wizard로 리다이렉트됩니다:
+
+- **Option A/C**: http://localhost:3000 (Docker dashboard) 또는 http://localhost:3999 (Vite)
+- **Option B**: http://localhost:3999 (Vite dev server)
+
+Setup wizard 완료 후 로그인 가능합니다. 이 과정은 DB 초기화 후 한 번만 필요합니다.
+
+---
 
 ### Linting & Type Checking
 
 ```bash
-# Python lint + format
+# Python
 uv run ruff check              # Lint
 uv run ruff format --check     # Format check
-uv run ruff format             # Auto-format
-
-# Type checking (strict mode)
-uv run basedpyright
+uv run basedpyright            # Type checking (strict)
 
 # Dashboard
 cd apps/dashboard
-pnpm run build                 # TypeScript strict + build
+pnpm run lint                  # Biome check
+pnpm run typecheck             # TypeScript strict
+pnpm run build                 # Full build
 ```
 
 ### Running Tests
 
 ```bash
-# Unit tests
+# Python unit tests
 uv run pytest tests/unit -v
 
 # Integration tests (requires Docker for testcontainers)
@@ -206,78 +375,78 @@ uv run pytest tests/integration -v
 cd apps/dashboard && pnpm run test
 ```
 
-## Configuration
+### Full Reset
 
-### Environment Variables
+DB를 포함한 모든 데이터를 삭제하고 처음부터 다시 시작할 때:
 
-Infrastructure-level settings only — see [`.env.example`](.env.example) for the full list:
+```bash
+# Docker volumes 삭제 (PostgreSQL, Redis, Kafka 데이터 전부 날아감)
+docker compose down -v --remove-orphans
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `POSTGRES_PASSWORD` | Yes | PostgreSQL password |
-| `REDIS_PASSWORD` | Yes | Redis password |
-| `MAIL_HOSTNAME` | Yes | Public hostname (EHLO, TLS certs) |
-| `KAFKA_BOOTSTRAP_SERVERS` | Yes | Kafka address (default: `kafka:9092`) |
-| `MAIL_ADMIN_EMAIL` | Yes | Initial admin email (first boot only) |
-| `MAIL_ADMIN_PASSWORD` | Yes | Initial admin password (first boot only) |
-| `RELAY_HOST` | No | SMTP relay (SES, Mailgun, etc.) |
+# 다시 시작
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
 
-### Dashboard-Managed Settings
-
-Everything else is configured through the Admin Dashboard:
-
-- **Server mode** — Inbound-only, outbound-only, or both
-- **Domains** — Add/remove, DNS verification status
-- **Users** — Create, deactivate, password reset
-- **Mailboxes** — Personal, shared, system; quota management
-- **Aliases** — Unlimited per mailbox, catch-all support
-- **Spam filters** — Enable/disable, adjust weights and thresholds
-- **Outbound queue** — Monitor, force retry, delete
-- **RBAC** — Roles, policies, user assignments
-- **API keys** — View/revoke per-user app passwords
+# http://localhost:3000 에서 setup wizard 다시 실행
+```
 
 ## Project Structure
 
 ```
 mail-server/
+├── setup.sh                    # Bootstrap script (generates .env + JWT keys)
 ├── pyproject.toml              # uv workspace root
 ├── docker-compose.yml          # Production compose
-├── docker-compose.dev.yml      # Dev override (exposed ports, mounts)
-├── config.seed.yaml            # Initial seed data (first boot only)
-├── .env.example                # Environment variable template
+├── docker-compose.dev.yml      # Dev override (exposed ports, hot-reload)
+├── config.seed.yaml            # Default config + RBAC seed data
+├── .env.example                # Minimal env template (infra only)
+│
+├── certs/                      # JWT keys (auto-generated by setup.sh)
+│   ├── jwt-private.pem         # Auth service signs JWT tokens
+│   └── jwt-public.pem          # Other services verify JWT tokens
 │
 ├── libs/
 │   └── mail-common/            # Shared Python library
 │       ├── src/mail_common/
-│       │   ├── models/         # SQLAlchemy models (16 tables)
+│       │   ├── models/         # SQLAlchemy models (17 tables)
 │       │   ├── schemas/        # Pydantic schemas
-│       │   ├── security/       # TLS helpers
+│       │   ├── security/       # TLS context factory
 │       │   ├── database.py     # Async engine + session factory
 │       │   ├── kafka.py        # Producer/consumer helpers
 │       │   ├── redis.py        # Redis pool + Pub/Sub
-│       │   └── config.py       # DB-based config loading
+│       │   ├── config.py       # BaseConfig (infra env vars only)
+│       │   ├── acme.py         # Let's Encrypt ACME v2 client
+│       │   └── delivery.py     # Recipient resolution + quota check
 │       └── alembic/            # Database migrations
 │
 ├── services/
-│   ├── auth/                   # Auth service (FastAPI)
-│   ├── api/                    # Admin API (FastAPI)
+│   ├── auth/                   # Auth service (FastAPI, internal :8081)
+│   ├── api/                    # Admin API (FastAPI, :8080)
+│   │   └── src/admin_api/
+│   │       └── routes/
+│   │           ├── setup.py    # Setup wizard endpoints
+│   │           ├── config.py   # Config CRUD
+│   │           ├── domains.py  # Domain management
+│   │           └── ...         # 15 route modules
 │   ├── smtp-inbound/           # SMTP inbound (asyncio TCP)
 │   ├── smtp-outbound/          # SMTP outbound (asyncio TCP)
 │   ├── imap/                   # IMAP server (asyncio TCP)
 │   └── filter/                 # Spam filter (Kafka consumer)
 │
 ├── apps/
-│   └── dashboard/              # Admin Dashboard (React + TS + Vite)
+│   └── dashboard/              # Admin Dashboard + User Portal
 │       └── src/
-│           ├── pages/          # 13 page components
-│           ├── api/            # TanStack Query hooks
-│           ├── components/     # Layout, AuthGuard
-│           └── i18n/           # Korean + English translations
+│           ├── pages/
+│           │   ├── Setup.tsx   # Onboarding wizard
+│           │   ├── admin/      # Admin ERP pages
+│           │   └── portal/     # User self-service pages
+│           ├── api/hooks/      # TanStack Query hooks (13 modules)
+│           ├── layouts/        # AdminLayout, PortalLayout
+│           └── i18n/locales/   # ko.json, en.json
 │
-├── tests/
-│   ├── unit/                   # Per-service unit tests
-│   ├── integration/            # Testcontainers-based
-│   └── e2e/                    # Full stack tests
+└── tests/
+    ├── unit/
+    ├── integration/
+    └── e2e/
 ```
 
 ## RBAC Overview
@@ -294,6 +463,18 @@ mail-server/
 
 Evaluation order: **Explicit Deny > Explicit Allow > Implicit Deny**
 
+Custom roles and policies can be created alongside the built-in ones via the Admin Dashboard.
+
+## TLS Certificates
+
+JWT key pairs (for internal service-to-service auth) are auto-generated by `setup.sh`. These are **not** TLS certificates.
+
+For actual TLS (SMTP, IMAP, HTTPS):
+- The project includes a built-in **Let's Encrypt ACME v2 client** (`libs/mail-common/src/mail_common/acme.py`)
+- Certificates are managed per-domain via the Admin Dashboard
+- HTTP-01 challenges are served on port 80 by the API service
+- Auto-renewal runs every 12 hours for certificates expiring within 30 days
+
 ## RFC Compliance
 
 | RFC | Description |
@@ -305,8 +486,11 @@ Evaluation order: **Explicit Deny > Explicit Allow > Implicit Deny**
 | RFC 7208 | SPF |
 | RFC 6376 | DKIM |
 | RFC 7489 | DMARC |
+| RFC 8617 | ARC (Authenticated Received Chain) |
+| RFC 8461 | MTA-STS |
+| RFC 8460 | TLS-RPT |
 | RFC 3464 | DSN (bounce notifications) |
-| RFC 2920 | SMTP pipelining |
+| RFC 8555 | ACME v2 (Let's Encrypt) |
 
 ## License
 

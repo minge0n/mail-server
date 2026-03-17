@@ -1,43 +1,32 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Checkbox,
-  Code,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useClipboard,
-  useDisclosure,
-  VStack,
-} from "@chakra-ui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLoaderData } from "react-router";
+import { Loader2 } from "lucide-react";
 import { useApiKeys, useCreateApiKey, useRevokeApiKey } from "@/api/hooks/useApiKeys";
 import type { CurrentUser } from "@/api/hooks/useAuth";
-import { semanticTokens } from "@/styles/themes.css";
+import { useClipboard } from "@/hooks/useClipboard";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export default function Profile() {
   const { t } = useTranslation();
@@ -53,7 +42,7 @@ export default function Profile() {
   const [rawKey, setRawKey] = useState<string | null>(null);
   const { hasCopied, onCopy } = useClipboard(rawKey ?? "");
 
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [isOpen, setIsOpen] = useState(false);
   const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
 
   const handleCreate = () => {
@@ -79,14 +68,14 @@ export default function Profile() {
 
   const confirmRevoke = (id: string) => {
     setRevokeTargetId(id);
-    onOpen();
+    setIsOpen(true);
   };
 
   const handleRevoke = () => {
     if (revokeTargetId) {
       revokeKey.mutate(revokeTargetId, {
         onSettled: () => {
-          onClose();
+          setIsOpen(false);
           setRevokeTargetId(null);
         },
       });
@@ -95,193 +84,194 @@ export default function Profile() {
 
   if (keysLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("profile.title")}
-      </Heading>
+    <div>
+      <h1 className="mb-6 text-2xl font-semibold">{t("profile.title")}</h1>
 
-      <VStack spacing={8} align="stretch">
+      <div className="flex flex-col gap-8">
         {/* User Info */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <VStack align="start" spacing={3}>
-            <HStack>
-              <Text fontWeight="semibold">{t("profile.email")}:</Text>
-              <Text>{user?.email}</Text>
-            </HStack>
-            <HStack>
-              <Text fontWeight="semibold">{t("profile.roles")}:</Text>
-              <HStack spacing={2}>
+        <div className="border border-border p-5">
+          <div className="flex flex-col items-start gap-3">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">{t("profile.email")}:</span>
+              <span>{user?.email}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="font-semibold">{t("profile.roles")}:</span>
+              <div className="flex items-center gap-2">
                 {user?.roles.map((role) => (
-                  <Badge key={role} colorScheme="blue">
+                  <Badge key={role} variant="secondary">
                     {role}
                   </Badge>
                 ))}
-              </HStack>
-            </HStack>
-          </VStack>
-        </Box>
+              </div>
+            </div>
+          </div>
+        </div>
 
-        <Divider />
+        <Separator />
 
         {/* API Keys */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("profile.apiKeys")}
-          </Heading>
+        <div className="border border-border p-5">
+          <h2 className="mb-4 text-lg font-semibold">{t("profile.apiKeys")}</h2>
 
           {/* Raw key display */}
           {rawKey && (
-            <Alert status="warning" mb={4} borderRadius="md">
-              <AlertIcon />
-              <Box flex={1}>
-                <AlertDescription>{t("profile.rawKeyWarning")}</AlertDescription>
-                <HStack mt={2}>
-                  <Code p={2} fontSize="sm" wordBreak="break-all">
+            <Alert className="mb-4 border-amber-500/20 bg-amber-500/5">
+              <AlertDescription>
+                <p>{t("profile.rawKeyWarning")}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <code className="break-all rounded bg-muted px-2 py-1 text-sm font-mono">
                     {rawKey}
-                  </Code>
-                  <Button size="sm" onClick={onCopy}>
+                  </code>
+                  <Button variant="outline" size="sm" onClick={onCopy}>
                     {hasCopied ? t("profile.copied") : t("profile.copyKey")}
                   </Button>
-                </HStack>
-              </Box>
+                </div>
+              </AlertDescription>
             </Alert>
           )}
 
           {/* Key list */}
-          <Box overflowX="auto" mb={6}>
-            <Table size="sm">
-              <Thead>
-                <Tr>
-                  <Th>{t("profile.keyName")}</Th>
-                  <Th>Prefix</Th>
-                  <Th>{t("profile.protocols")}</Th>
-                  <Th>{t("profile.lastUsed")}</Th>
-                  <Th>{t("dashboard.status")}</Th>
-                  <Th />
-                </Tr>
-              </Thead>
-              <Tbody>
+          <div className="mb-6 overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("profile.keyName")}</TableHead>
+                  <TableHead>Prefix</TableHead>
+                  <TableHead>{t("profile.protocols")}</TableHead>
+                  <TableHead>{t("profile.lastUsed")}</TableHead>
+                  <TableHead>{t("dashboard.status")}</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {apiKeys?.map((key) => (
-                  <Tr key={key.id}>
-                    <Td>{key.name}</Td>
-                    <Td>
-                      <Code>{key.key_prefix}</Code>
-                    </Td>
-                    <Td>{key.allowed_protocols.join(", ").toUpperCase()}</Td>
-                    <Td>
+                  <TableRow key={key.id}>
+                    <TableCell>{key.name}</TableCell>
+                    <TableCell>
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">
+                        {key.key_prefix}
+                      </code>
+                    </TableCell>
+                    <TableCell>{key.allowed_protocols.join(", ").toUpperCase()}</TableCell>
+                    <TableCell>
                       {key.last_used_at
                         ? new Date(key.last_used_at).toLocaleDateString()
                         : t("profile.never")}
-                    </Td>
-                    <Td>
-                      <Badge colorScheme={key.is_active ? "green" : "gray"}>
+                    </TableCell>
+                    <TableCell>
+                      <Badge
+                        variant="outline"
+                        className={
+                          key.is_active
+                            ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600"
+                            : "text-muted-foreground"
+                        }
+                      >
                         {key.is_active ? t("profile.active") : t("profile.inactive")}
                       </Badge>
-                    </Td>
-                    <Td>
+                    </TableCell>
+                    <TableCell>
                       {key.is_active && (
                         <Button
-                          size="xs"
-                          colorScheme="red"
                           variant="outline"
+                          size="sm"
+                          className="text-destructive"
                           onClick={() => confirmRevoke(key.id)}
                         >
                           {t("profile.revoke")}
                         </Button>
                       )}
-                    </Td>
-                  </Tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </Tbody>
+              </TableBody>
             </Table>
-          </Box>
+          </div>
 
           {/* Create new key */}
-          <Heading size="sm" mb={3}>
-            {t("profile.createKey")}
-          </Heading>
-          <VStack spacing={3} align="stretch" maxW="400px">
-            <FormControl>
-              <FormLabel>{t("profile.keyName")}</FormLabel>
+          <h3 className="mb-3 text-sm font-semibold">{t("profile.createKey")}</h3>
+          <div className="flex max-w-[400px] flex-col gap-3">
+            <div className="space-y-1.5">
+              <Label>{t("profile.keyName")}</Label>
               <Input
                 value={keyName}
                 onChange={(e) => setKeyName(e.target.value)}
-                placeholder="Thunderbird laptop"
+                placeholder={t("profile.keyNameExample")}
               />
-            </FormControl>
-            <FormControl>
-              <FormLabel>{t("profile.protocols")}</FormLabel>
-              <HStack spacing={4}>
-                <Checkbox
-                  isChecked={smtpChecked}
-                  onChange={(e) => setSmtpChecked(e.target.checked)}
-                >
-                  {t("profile.smtp")}
-                </Checkbox>
-                <Checkbox
-                  isChecked={imapChecked}
-                  onChange={(e) => setImapChecked(e.target.checked)}
-                >
-                  {t("profile.imap")}
-                </Checkbox>
-              </HStack>
-            </FormControl>
-            <FormControl>
-              <FormLabel>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("profile.protocols")}</Label>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    checked={smtpChecked}
+                    onCheckedChange={(checked) => setSmtpChecked(!!checked)}
+                  />
+                  <span>{t("profile.smtp")}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    checked={imapChecked}
+                    onCheckedChange={(checked) => setImapChecked(!!checked)}
+                  />
+                  <span>{t("profile.imap")}</span>
+                </div>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label>
                 {t("profile.expiresAt")} ({t("profile.noExpiry")})
-              </FormLabel>
-              <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-            </FormControl>
+              </Label>
+              <Input
+                type="date"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+              />
+            </div>
             <Button
-              colorScheme="brand"
               onClick={handleCreate}
-              isLoading={createKey.isPending}
-              isDisabled={!keyName || (!smtpChecked && !imapChecked)}
-              alignSelf="flex-start"
+              disabled={!keyName || (!smtpChecked && !imapChecked) || createKey.isPending}
+              className="self-start"
+              size="sm"
             >
+              {createKey.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("profile.create")}
             </Button>
-          </VStack>
-        </Box>
-      </VStack>
+          </div>
+        </div>
+      </div>
 
       {/* Revoke confirmation modal */}
-      <Modal isOpen={isOpen} onClose={onClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("profile.revoke")}</ModalHeader>
-          <ModalBody>{t("profile.revokeConfirm")}</ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onClose}>
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("profile.revoke")}</DialogTitle>
+          </DialogHeader>
+          <p>{t("profile.revokeConfirm")}</p>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsOpen(false)}>
               Cancel
             </Button>
-            <Button colorScheme="red" onClick={handleRevoke} isLoading={revokeKey.isPending}>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={handleRevoke}
+              disabled={revokeKey.isPending}
+            >
+              {revokeKey.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("profile.revoke")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

@@ -11,13 +11,20 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml uv.lock ./
 COPY libs/mail-common/pyproject.toml libs/mail-common/
 COPY services/auth/pyproject.toml services/auth/
-RUN uv sync --frozen --no-dev --package mail-auth
 
+# Install third-party deps only (cached layer)
+RUN uv sync --frozen --no-dev --no-install-workspace --package mail-auth
+
+COPY libs/mail-common/alembic.ini libs/mail-common/
+COPY libs/mail-common/alembic libs/mail-common/alembic
 COPY libs/mail-common/src libs/mail-common/src
 COPY services/auth/src services/auth/src
 
+# Copy source and build workspace packages as proper wheels
+RUN uv sync --frozen --no-dev --no-editable --package mail-auth
+
 # ─── Runtime ───
-FROM python:3.12-slim
+FROM python:3.12-slim AS runtime
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libxml2 libxmlsec1 libxmlsec1-openssl \
@@ -33,4 +40,7 @@ CMD ["python", "-m", "auth_service"]
 
 # ─── Dev target (for docker-compose.dev.yml only) ───
 FROM builder AS dev
-CMD ["uv", "run", "--", "python", "-m", "auth_service", "--reload"]
+ENV PATH="/app/.venv/bin:$PATH"
+# Volume-mounted sources take priority over installed site-packages copy.
+ENV PYTHONPATH="/app/src:/app/libs/mail-common/src"
+CMD ["python", "-m", "auth_service"]

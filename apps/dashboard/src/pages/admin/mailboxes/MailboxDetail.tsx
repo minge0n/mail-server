@@ -1,34 +1,4 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Checkbox,
-  CheckboxGroup,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  NumberDecrementStepper,
-  NumberIncrementStepper,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  Progress,
-  Spinner,
-  Tab,
-  TabList,
-  TabPanel,
-  TabPanels,
-  Tabs,
-  Text,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
@@ -40,6 +10,16 @@ import {
   useRevokeDelegate,
   useUpdateMailbox,
 } from "@/api/hooks/useMailboxes";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "sonner";
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0 B";
@@ -49,16 +29,15 @@ function formatBytes(bytes: number): string {
 }
 
 const typeColorMap: Record<string, string> = {
-  personal: "blue",
-  shared: "purple",
-  system: "orange",
+  personal: "border-blue-600/30 bg-blue-500/10 text-blue-600",
+  shared: "border-violet-600/30 bg-violet-500/10 text-violet-600",
+  system: "border-amber-600/30 bg-amber-500/10 text-amber-600",
 };
 
 const MAIL_PERMISSIONS = ["mail:read", "mail:send", "mail:manage", "mail:delegate"];
 
 export default function MailboxDetail() {
   const { t } = useTranslation();
-  const toast = useToast();
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
 
@@ -79,7 +58,7 @@ export default function MailboxDetail() {
       { id, quota_bytes: Number(editQuota || mailbox?.quota_bytes || 0) },
       {
         onSuccess: () => {
-          toast({ title: t("mailboxes.updated"), status: "success", duration: 3000 });
+          toast.success(t("mailboxes.updated"));
         },
       },
     );
@@ -91,7 +70,7 @@ export default function MailboxDetail() {
       { id, is_active: !mailbox.is_active },
       {
         onSuccess: () => {
-          toast({ title: t("mailboxes.updated"), status: "success", duration: 3000 });
+          toast.success(t("mailboxes.updated"));
         },
       },
     );
@@ -101,7 +80,7 @@ export default function MailboxDetail() {
     if (!id) return;
     deleteMailbox.mutate(id, {
       onSuccess: () => {
-        toast({ title: t("mailboxes.deleted"), status: "success", duration: 3000 });
+        toast.success(t("mailboxes.deleted"));
         navigate("/admin/mailboxes");
       },
     });
@@ -115,10 +94,10 @@ export default function MailboxDetail() {
         onSuccess: () => {
           setUserId("");
           setPermissions(["mail:read"]);
-          toast({ title: t("mailboxes.delegateGranted"), status: "success", duration: 3000 });
+          toast.success(t("mailboxes.delegateGranted"));
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -130,7 +109,7 @@ export default function MailboxDetail() {
       { mailboxId: id, userId: delegateUserId },
       {
         onSuccess: () => {
-          toast({ title: t("mailboxes.delegateRevoked"), status: "success", duration: 3000 });
+          toast.success(t("mailboxes.delegateRevoked"));
         },
       },
     );
@@ -138,17 +117,17 @@ export default function MailboxDetail() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError || !mailbox) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
@@ -159,213 +138,213 @@ export default function MailboxDetail() {
       : 0;
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={3}>
-        <HStack spacing={3}>
-          <Button variant="outline" onClick={() => navigate("/admin/mailboxes")}>
+    <div>
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => navigate("/admin/mailboxes")}>
             {t("common.back")}
           </Button>
-          <Heading size="lg">{mailbox.address}</Heading>
-          <Badge colorScheme={typeColorMap[mailbox.type] ?? "gray"} fontSize="xs">
+          <h1 className="text-xl font-bold">{mailbox.address}</h1>
+          <Badge variant="outline" className={`${typeColorMap[mailbox.type] ?? "text-muted-foreground"} text-xs`}>
             {t(`mailboxes.${mailbox.type}`)}
           </Badge>
-          <Badge colorScheme={mailbox.is_active ? "green" : "gray"} fontSize="xs">
+          <Badge variant="outline" className={`${mailbox.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"} text-xs`}>
             {mailbox.is_active ? t("mailboxes.active") : t("mailboxes.inactive")}
           </Badge>
-        </HStack>
-      </HStack>
+        </div>
+      </div>
 
-      <Tabs variant="enclosed" size="sm">
-        <TabList>
-          <Tab>{t("admin.mailboxes.tabOverview")}</Tab>
-          <Tab>{t("mailboxes.delegation")}</Tab>
-        </TabList>
-        <TabPanels>
-          {/* Overview Tab */}
-          <TabPanel>
-            <Box bg="white" p={4} borderRadius="md" boxShadow="sm">
-              <VStack align="stretch" spacing={4}>
-                {/* Counters */}
-                <HStack spacing={8}>
-                  <VStack align="start" spacing={0}>
-                    <Text fontSize="xs" color="gray.500">
-                      {t("mailboxes.type")}
-                    </Text>
-                    <Badge colorScheme={typeColorMap[mailbox.type] ?? "gray"}>
-                      {t(`mailboxes.${mailbox.type}`)}
-                    </Badge>
-                  </VStack>
-                  <VStack align="start" spacing={0}>
-                    <Text fontSize="xs" color="gray.500">
-                      {t("mailboxes.owner")}
-                    </Text>
-                    <Text fontSize="sm">{mailbox.owner_email ?? "---"}</Text>
-                  </VStack>
-                  <VStack align="start" spacing={0}>
-                    <Text fontSize="xs" color="gray.500">
-                      {t("mailboxes.domain")}
-                    </Text>
-                    <Text fontSize="sm">{mailbox.domain_name}</Text>
-                  </VStack>
-                  <VStack align="start" spacing={0}>
-                    <Text fontSize="xs" color="gray.500">
-                      {t("admin.mailboxes.usedSpace")}
-                    </Text>
-                    <Text fontSize="sm" fontWeight="semibold">
-                      {formatBytes(mailbox.used_bytes)}
-                    </Text>
-                  </VStack>
-                </HStack>
+      <Tabs defaultValue="overview">
+        <TabsList>
+          <TabsTrigger value="overview">{t("admin.mailboxes.tabOverview")}</TabsTrigger>
+          <TabsTrigger value="delegation">{t("mailboxes.delegation")}</TabsTrigger>
+        </TabsList>
 
-                {/* Quota bar */}
-                {mailbox.quota_bytes > 0 && (
-                  <Box>
-                    <Text fontSize="xs" color="gray.500" mb={1}>
-                      {t("mailboxes.quota")}
-                    </Text>
-                    <Progress
-                      value={pct}
-                      size="sm"
-                      colorScheme={pct > 90 ? "red" : pct > 70 ? "yellow" : "green"}
-                      borderRadius="full"
-                    />
-                    <Text fontSize="2xs" color="gray.500" mt={0.5}>
-                      {formatBytes(mailbox.used_bytes)} / {formatBytes(mailbox.quota_bytes)} ({pct}
-                      %)
-                    </Text>
-                  </Box>
-                )}
+        {/* Overview Tab */}
+        <TabsContent value="overview">
+          <div className="border border-border p-4">
+            <div className="flex flex-col gap-4">
+              {/* Counters */}
+              <div className="flex items-center gap-8">
+                <div className="flex flex-col">
+                  <span className="text-xs text-muted-foreground">
+                    {t("mailboxes.type")}
+                  </span>
+                  <Badge variant="outline" className={typeColorMap[mailbox.type] ?? "text-muted-foreground"}>
+                    {t(`mailboxes.${mailbox.type}`)}
+                  </Badge>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-xs text-muted-foreground">
+                    {t("mailboxes.owner")}
+                  </span>
+                  <span className="text-sm">{mailbox.owner_email ?? "---"}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-xs text-muted-foreground">
+                    {t("mailboxes.domain")}
+                  </span>
+                  <span className="text-sm">{mailbox.domain_name}</span>
+                </div>
+                <div className="flex flex-col">
+                  <span className="text-xs text-muted-foreground">
+                    {t("admin.mailboxes.usedSpace")}
+                  </span>
+                  <span className="text-sm font-semibold">
+                    {formatBytes(mailbox.used_bytes)}
+                  </span>
+                </div>
+              </div>
 
-                <Divider />
-
-                {/* Edit quota */}
-                <FormControl maxW="300px">
-                  <FormLabel>
-                    {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
-                  </FormLabel>
-                  <NumberInput
-                    value={editQuota || String(mailbox.quota_bytes)}
-                    onChange={setEditQuota}
-                    min={0}
-                  >
-                    <NumberInputField />
-                    <NumberInputStepper>
-                      <NumberIncrementStepper />
-                      <NumberDecrementStepper />
-                    </NumberInputStepper>
-                  </NumberInput>
-                </FormControl>
-
-                <HStack spacing={2}>
-                  <Button
-                    colorScheme="brand"
-                    onClick={handleUpdateQuota}
-                    isLoading={updateMailbox.isPending}
-                  >
-                    {t("common.save")}
-                  </Button>
-                  <Button
-                    colorScheme={mailbox.is_active ? "red" : "green"}
-                    variant="outline"
-                    onClick={handleToggleActive}
-                  >
-                    {mailbox.is_active ? t("mailboxes.deactivate") : t("mailboxes.activate")}
-                  </Button>
-                  {mailbox.type === "shared" && (
-                    <Button
-                      colorScheme="red"
-                      onClick={handleDelete}
-                      isLoading={deleteMailbox.isPending}
-                    >
-                      {t("common.delete")}
-                    </Button>
-                  )}
-                </HStack>
-              </VStack>
-            </Box>
-          </TabPanel>
-
-          {/* Delegation Tab */}
-          <TabPanel>
-            <Box bg="white" p={4} borderRadius="md" boxShadow="sm">
-              <VStack align="stretch" spacing={4}>
-                {delegatesLoading && <Spinner size="sm" />}
-                {delegates?.length === 0 && (
-                  <Text color="gray.500" fontSize="sm">
-                    {t("mailboxes.noDelegates")}
-                  </Text>
-                )}
-                {delegates?.map((delegate) => (
-                  <HStack
-                    key={delegate.user_id}
-                    p={2}
-                    borderWidth="1px"
-                    borderRadius="md"
-                    justify="space-between"
-                  >
-                    <VStack align="start" spacing={0}>
-                      <Text fontSize="sm" fontWeight="medium">
-                        {delegate.user_email}
-                      </Text>
-                      <HStack spacing={0.5}>
-                        {delegate.permissions.map((perm) => (
-                          <Badge key={perm} fontSize="2xs" colorScheme="teal">
-                            {perm}
-                          </Badge>
-                        ))}
-                      </HStack>
-                    </VStack>
-                    <Button
-                      variant="dense"
-                      colorScheme="red"
-                      onClick={() => handleRevokeDelegate(delegate.user_id)}
-                      isLoading={revokeDelegate.isPending}
-                    >
-                      {t("mailboxes.revokeDelegate")}
-                    </Button>
-                  </HStack>
-                ))}
-
-                <Divider />
-
-                <Heading size="sm">{t("mailboxes.grantDelegate")}</Heading>
-                <FormControl maxW="300px">
-                  <FormLabel>{t("mailboxes.userId")}</FormLabel>
-                  <Input
-                    value={userId}
-                    onChange={(e) => setUserId(e.target.value)}
-                    placeholder={t("mailboxes.userIdPlaceholder")}
+              {/* Quota bar */}
+              {mailbox.quota_bytes > 0 && (
+                <div>
+                  <span className="text-xs text-muted-foreground mb-1 block">
+                    {t("mailboxes.quota")}
+                  </span>
+                  <Progress
+                    value={pct}
+                    className={`h-2 ${pct > 90 ? "[&_[data-slot=progress-indicator]]:bg-red-500" : pct > 70 ? "[&_[data-slot=progress-indicator]]:bg-yellow-500" : "[&_[data-slot=progress-indicator]]:bg-green-500"}`}
                   />
-                </FormControl>
-                <FormControl>
-                  <FormLabel>{t("mailboxes.permissions")}</FormLabel>
-                  <CheckboxGroup
-                    value={permissions}
-                    onChange={(val) => setPermissions(val as string[])}
-                  >
-                    <HStack spacing={3}>
-                      {MAIL_PERMISSIONS.map((perm) => (
-                        <Checkbox key={perm} value={perm} size="sm">
-                          {perm}
-                        </Checkbox>
-                      ))}
-                    </HStack>
-                  </CheckboxGroup>
-                </FormControl>
+                  <span className="text-[10px] text-muted-foreground mt-0.5 block">
+                    {formatBytes(mailbox.used_bytes)} / {formatBytes(mailbox.quota_bytes)} ({pct}
+                    %)
+                  </span>
+                </div>
+              )}
+
+              <Separator />
+
+              {/* Edit quota */}
+              <div className="space-y-1.5 max-w-[300px]">
+                <Label>
+                  {t("mailboxes.quotaBytes")} (0 = {t("mailboxes.unlimited")})
+                </Label>
+                <Input
+                  type="number"
+                  value={editQuota || String(mailbox.quota_bytes)}
+                  onChange={(e) => setEditQuota(e.target.value)}
+                  min={0}
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
                 <Button
-                  colorScheme="brand"
-                  onClick={handleGrantDelegate}
-                  isLoading={grantDelegate.isPending}
-                  isDisabled={!userId || permissions.length === 0}
-                  alignSelf="flex-start"
+                  size="sm"
+                  onClick={handleUpdateQuota}
+                  disabled={updateMailbox.isPending}
                 >
-                  {t("mailboxes.grantDelegate")}
+                  {updateMailbox.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t("common.save")}
                 </Button>
-              </VStack>
-            </Box>
-          </TabPanel>
-        </TabPanels>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className=""
+                  onClick={handleToggleActive}
+                >
+                  {mailbox.is_active ? t("mailboxes.deactivate") : t("mailboxes.activate")}
+                </Button>
+                {mailbox.type === "shared" && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={handleDelete}
+                    disabled={deleteMailbox.isPending}
+                  >
+                    {deleteMailbox.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {t("common.delete")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </TabsContent>
+
+        {/* Delegation Tab */}
+        <TabsContent value="delegation">
+          <div className="border border-border p-4">
+            <div className="flex flex-col gap-4">
+              {delegatesLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+              {delegates?.length === 0 && (
+                <p className="text-muted-foreground text-sm">
+                  {t("mailboxes.noDelegates")}
+                </p>
+              )}
+              {delegates?.map((delegate) => (
+                <div
+                  key={delegate.user_id}
+                  className="flex items-center justify-between p-2 border border-border rounded-md"
+                >
+                  <div className="flex flex-col">
+                    <span className="text-sm font-medium">
+                      {delegate.user_email}
+                    </span>
+                    <div className="flex items-center gap-0.5">
+                      {delegate.permissions.map((perm) => (
+                        <Badge key={perm} variant="secondary" className="text-xs text-[10px]">
+                          {perm}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className=""
+                    onClick={() => handleRevokeDelegate(delegate.user_id)}
+                    disabled={revokeDelegate.isPending}
+                  >
+                    {revokeDelegate.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {t("mailboxes.revokeDelegate")}
+                  </Button>
+                </div>
+              ))}
+
+              <Separator />
+
+              <h3 className="text-sm font-semibold">{t("mailboxes.grantDelegate")}</h3>
+              <div className="space-y-1.5 max-w-[300px]">
+                <Label>{t("mailboxes.userId")}</Label>
+                <Input
+                  value={userId}
+                  onChange={(e) => setUserId(e.target.value)}
+                  placeholder={t("mailboxes.userIdPlaceholder")}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>{t("mailboxes.permissions")}</Label>
+                <div className="flex items-center gap-3">
+                  {MAIL_PERMISSIONS.map((perm) => (
+                    <label key={perm} className="flex items-center gap-1.5 text-sm">
+                      <Checkbox
+                        checked={permissions.includes(perm)}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            setPermissions((prev) => [...prev, perm]);
+                          } else {
+                            setPermissions((prev) => prev.filter((p) => p !== perm));
+                          }
+                        }}
+                      />
+                      {perm}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <Button
+                size="sm"
+                onClick={handleGrantDelegate}
+                disabled={grantDelegate.isPending || !userId || permissions.length === 0}
+                className="self-start"
+              >
+                {grantDelegate.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {t("mailboxes.grantDelegate")}
+              </Button>
+            </div>
+          </div>
+        </TabsContent>
       </Tabs>
-    </Box>
+    </div>
   );
 }

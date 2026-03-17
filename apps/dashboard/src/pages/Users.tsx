@@ -1,40 +1,4 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Select,
-  Spinner,
-  Tab,
-  TabList,
-  Table,
-  TabPanel,
-  TabPanels,
-  Tabs,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAssignRole, useRoles, useUnassignRole, useUserRoles } from "@/api/hooks/useRbac";
@@ -45,11 +9,39 @@ import {
   useUpdateUser,
   useUsers,
 } from "@/api/hooks/useUsers";
-import { semanticTokens } from "@/styles/themes.css";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { toast } from "sonner";
 
 export default function Users() {
   const { t } = useTranslation();
-  const toast = useToast();
 
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
@@ -64,18 +56,16 @@ export default function Users() {
   const resetPassword = useResetPassword();
   const { data: allRoles } = useRoles();
 
-  const { isOpen: isCreateOpen, onOpen: onCreateOpen, onClose: onCreateClose } = useDisclosure();
-  const { isOpen: isDetailOpen, onOpen: onDetailOpen, onClose: onDetailClose } = useDisclosure();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
 
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
 
-  // Create form state
   const [newUsername, setNewUsername] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newLang, setNewLang] = useState<"en" | "ko">("en");
 
-  // Edit form state
   const [editUsername, setEditUsername] = useState("");
   const [editLang, setEditLang] = useState<"en" | "ko">("en");
 
@@ -89,18 +79,15 @@ export default function Users() {
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("users.created"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("users.created"));
           setNewUsername("");
           setNewEmail("");
           setNewPassword("");
-          onCreateClose();
+          setNewLang("en");
+          setIsCreateOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -110,11 +97,12 @@ export default function Users() {
     setSelectedUser(user);
     setEditUsername(user.username);
     setEditLang(user.preferred_language);
-    onDetailOpen();
+    setIsDetailOpen(true);
   };
 
   const handleUpdate = () => {
     if (!selectedUser) return;
+
     updateUser.mutate(
       {
         id: selectedUser.id,
@@ -123,14 +111,19 @@ export default function Users() {
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("users.updated"),
-            status: "success",
-            duration: 3000,
-          });
+          setSelectedUser((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  username: editUsername,
+                  preferred_language: editLang,
+                }
+              : null,
+          );
+          toast.success(t("users.updated"));
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -138,16 +131,16 @@ export default function Users() {
 
   const handleToggleActive = () => {
     if (!selectedUser) return;
+
     updateUser.mutate(
       { id: selectedUser.id, is_active: !selectedUser.is_active },
       {
         onSuccess: () => {
           setSelectedUser((prev) => (prev ? { ...prev, is_active: !prev.is_active } : null));
-          toast({
-            title: t("users.updated"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("users.updated"));
+        },
+        onError: () => {
+          toast.error(t("common.error"));
         },
       },
     );
@@ -155,48 +148,44 @@ export default function Users() {
 
   const handleResetPassword = () => {
     if (!selectedUser) return;
+
     resetPassword.mutate(selectedUser.id, {
       onSuccess: () => {
-        toast({
-          title: t("users.passwordReset"),
-          status: "success",
-          duration: 3000,
-        });
+        toast.success(t("users.passwordReset"));
       },
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={6}>
-        <Heading size="lg">{t("users.title")}</Heading>
-        <Button colorScheme="brand" onClick={onCreateOpen}>
+    <div>
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between mb-6 gap-3">
+        <h1 className="text-xl font-bold">{t("users.title")}</h1>
+        <Button size="sm" onClick={() => setIsCreateOpen(true)} className="self-start md:self-auto">
           {t("users.create")}
         </Button>
-      </HStack>
+      </div>
 
-      {/* Search */}
-      <Box mb={4}>
+      <div className="mb-4">
         <Input
           placeholder={t("users.searchPlaceholder")}
           value={search}
@@ -204,238 +193,252 @@ export default function Users() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          maxW="400px"
+          className="max-w-[400px]"
         />
-      </Box>
+      </div>
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="lg"
-        boxShadow="sm"
-        overflowX="auto"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
+      <div className="overflow-x-auto border border-border">
         <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("users.username")}</Th>
-              <Th>{t("users.email")}</Th>
-              <Th>{t("users.roles")}</Th>
-              <Th>{t("users.status")}</Th>
-              <Th>{t("users.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("users.username")}</TableHead>
+              <TableHead>{t("users.email")}</TableHead>
+              <TableHead>{t("users.roles")}</TableHead>
+              <TableHead>{t("users.status")}</TableHead>
+              <TableHead>{t("users.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {data?.items.map((user) => (
-              <Tr key={user.id}>
-                <Td fontWeight="medium">{user.username}</Td>
-                <Td>{user.email}</Td>
-                <Td>
-                  <HStack spacing={1} flexWrap="wrap">
+              <TableRow key={user.id}>
+                <TableCell className="font-medium">{user.username}</TableCell>
+                <TableCell>{user.email}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-1 flex-wrap">
                     {user.roles.map((role) => (
-                      <Badge key={role} colorScheme="blue" fontSize="xs">
+                      <Badge key={role} variant="secondary" className="text-xs">
                         {role}
                       </Badge>
                     ))}
-                  </HStack>
-                </Td>
-                <Td>
-                  <Badge colorScheme={user.is_active ? "green" : "gray"}>
+                  </div>
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant="outline"
+                    className={user.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}
+                  >
                     {user.is_active ? t("users.active") : t("users.inactive")}
                   </Badge>
-                </Td>
-                <Td>
-                  <Button size="xs" variant="outline" onClick={() => openDetail(user)}>
+                </TableCell>
+                <TableCell>
+                  <Button size="sm" variant="outline" onClick={() => openDetail(user)}>
                     {t("users.detail")}
                   </Button>
-                </Td>
-              </Tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </Tbody>
+          </TableBody>
         </Table>
-      </Box>
+      </div>
 
-      {/* Pagination */}
       {data && data.total_pages > 1 && (
-        <HStack justify="center" mt={4} spacing={2}>
+        <div className="flex items-center justify-center mt-4 gap-2">
           <Button
             size="sm"
+            variant="outline"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            isDisabled={page <= 1}
+            disabled={page <= 1}
           >
             {t("common.prev")}
           </Button>
-          <Text fontSize="sm">
+          <span className="text-sm">
             {page} / {data.total_pages}
-          </Text>
+          </span>
           <Button
             size="sm"
+            variant="outline"
             onClick={() => setPage((p) => Math.min(data.total_pages, p + 1))}
-            isDisabled={page >= data.total_pages}
+            disabled={page >= data.total_pages}
           >
             {t("common.next")}
           </Button>
-        </HStack>
+        </div>
       )}
 
-      {/* Create User Modal */}
-      <Modal isOpen={isCreateOpen} onClose={onCreateClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("users.create")}</ModalHeader>
-          <ModalBody>
-            <VStack spacing={4}>
-              <FormControl isRequired>
-                <FormLabel>{t("users.username")}</FormLabel>
-                <Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("users.email")}</FormLabel>
-                <Input
-                  type="email"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("users.password")}</FormLabel>
-                <Input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                />
-              </FormControl>
-              <FormControl>
-                <FormLabel>{t("users.language")}</FormLabel>
-                <Select value={newLang} onChange={(e) => setNewLang(e.target.value as "en" | "ko")}>
-                  <option value="en">English</option>
-                  <option value="ko">한국어</option>
-                </Select>
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onCreateClose}>
+      {/* Create User Dialog */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("users.create")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="space-y-1.5">
+              <Label>
+                {t("users.username")} <span className="text-destructive">*</span>
+              </Label>
+              <Input value={newUsername} onChange={(e) => setNewUsername(e.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("users.email")} <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                type="email"
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("users.password")} <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("users.language")}</Label>
+              <Select value={newLang} onValueChange={(val) => { if (val) setNewLang(val as "en" | "ko"); }} items={{ en: "English", ko: "한국어" }}>
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="en">English</SelectItem>
+                  <SelectItem value="ko">한국어</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsCreateOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={handleCreate}
-              isLoading={createUser.isPending}
-              isDisabled={!newUsername || !newEmail || !newPassword}
+              disabled={createUser.isPending || !newUsername || !newEmail || !newPassword}
             >
+              {createUser.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* User Detail Modal */}
+      {/* User Detail Dialog */}
       {selectedUser && (
-        <Modal isOpen={isDetailOpen} onClose={onDetailClose} size="xl">
-          <ModalOverlay />
-          <ModalContent>
-            <ModalHeader>{selectedUser.username}</ModalHeader>
-            <ModalBody>
-              <Tabs>
-                <TabList>
-                  <Tab>{t("users.info")}</Tab>
-                  <Tab>{t("users.roles")}</Tab>
-                  <Tab>{t("users.authProviders")}</Tab>
-                </TabList>
-                <TabPanels>
-                  {/* Info Tab */}
-                  <TabPanel>
-                    <VStack spacing={4} align="stretch">
-                      <FormControl>
-                        <FormLabel>{t("users.username")}</FormLabel>
-                        <Input
-                          value={editUsername}
-                          onChange={(e) => setEditUsername(e.target.value)}
-                        />
-                      </FormControl>
-                      <FormControl>
-                        <FormLabel>{t("users.email")}</FormLabel>
-                        <Input value={selectedUser.email} isReadOnly />
-                      </FormControl>
-                      <FormControl>
-                        <FormLabel>{t("users.language")}</FormLabel>
-                        <Select
-                          value={editLang}
-                          onChange={(e) => setEditLang(e.target.value as "en" | "ko")}
-                        >
-                          <option value="en">English</option>
-                          <option value="ko">한국어</option>
-                        </Select>
-                      </FormControl>
-                      <HStack spacing={3}>
-                        <Button
-                          colorScheme="brand"
-                          onClick={handleUpdate}
-                          isLoading={updateUser.isPending}
-                        >
-                          {t("common.save")}
-                        </Button>
-                        <Button
-                          colorScheme="orange"
-                          variant="outline"
-                          onClick={handleResetPassword}
-                          isLoading={resetPassword.isPending}
-                        >
-                          {t("users.resetPassword")}
-                        </Button>
-                        <Button
-                          colorScheme={selectedUser.is_active ? "red" : "green"}
-                          variant="outline"
-                          onClick={handleToggleActive}
-                        >
-                          {selectedUser.is_active ? t("users.deactivate") : t("users.activate")}
-                        </Button>
-                      </HStack>
-                    </VStack>
-                  </TabPanel>
+        <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+          <DialogContent className="max-w-xl">
+            <DialogHeader>
+              <DialogTitle>{selectedUser.username}</DialogTitle>
+            </DialogHeader>
+            <Tabs defaultValue="info">
+              <TabsList>
+                <TabsTrigger value="info">{t("users.info")}</TabsTrigger>
+                <TabsTrigger value="roles">{t("users.roles")}</TabsTrigger>
+                <TabsTrigger value="auth">{t("users.authProviders")}</TabsTrigger>
+              </TabsList>
 
-                  {/* Roles Tab */}
-                  <TabPanel>
-                    <UserRolesPanel userId={selectedUser.id} allRoles={allRoles ?? []} />
-                  </TabPanel>
+              <TabsContent value="info" className="pt-4">
+                <div className="flex flex-col gap-3">
+                  <div className="space-y-1.5">
+                    <Label>{t("users.username")}</Label>
+                    <Input
+                      value={editUsername}
+                      onChange={(e) => setEditUsername(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{t("users.email")}</Label>
+                    <Input value={selectedUser.email} readOnly />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>{t("users.language")}</Label>
+                    <Select value={editLang} onValueChange={(val) => { if (val) setEditLang(val as "en" | "ko"); }} items={{ en: "English", ko: "한국어" }}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="en">English</SelectItem>
+                        <SelectItem value="ko">한국어</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <Button
+                      size="sm"
+                      onClick={handleUpdate}
+                      disabled={updateUser.isPending}
+                    >
+                      {updateUser.isPending && (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      )}
+                      {t("common.save")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className=""
+                      onClick={handleResetPassword}
+                      disabled={resetPassword.isPending}
+                    >
+                      {resetPassword.isPending && (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      )}
+                      {t("users.resetPassword")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className=""
+                      onClick={handleToggleActive}
+                    >
+                      {selectedUser.is_active ? t("users.deactivate") : t("users.activate")}
+                    </Button>
+                  </div>
+                </div>
+              </TabsContent>
 
-                  {/* Auth Providers Tab */}
-                  <TabPanel>
-                    {selectedUser.auth_providers.length === 0 ? (
-                      <Text color={semanticTokens.color.text.muted}>
-                        {t("users.noAuthProviders")}
-                      </Text>
-                    ) : (
-                      <VStack align="stretch" spacing={2}>
-                        {selectedUser.auth_providers.map((provider) => (
-                          <HStack
-                            key={`${provider.provider_type}-${provider.provider_name}`}
-                            p={3}
-                            borderWidth="1px"
-                            borderRadius="md"
-                          >
-                            <Badge colorScheme="purple">{provider.provider_type}</Badge>
-                            <Text>{provider.provider_name}</Text>
-                            <Text fontSize="sm" color={semanticTokens.color.text.muted} ml="auto">
-                              {new Date(provider.linked_at).toLocaleDateString()}
-                            </Text>
-                          </HStack>
-                        ))}
-                      </VStack>
-                    )}
-                  </TabPanel>
-                </TabPanels>
-              </Tabs>
-            </ModalBody>
-            <ModalFooter>
-              <Button onClick={onDetailClose}>{t("common.close")}</Button>
-            </ModalFooter>
-          </ModalContent>
-        </Modal>
+              <TabsContent value="roles" className="pt-4">
+                <UserRolesPanel userId={selectedUser.id} allRoles={allRoles ?? []} />
+              </TabsContent>
+
+              <TabsContent value="auth" className="pt-4">
+                {selectedUser.auth_providers.length === 0 ? (
+                  <p className="text-muted-foreground">{t("users.noAuthProviders")}</p>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {selectedUser.auth_providers.map((provider) => (
+                      <div
+                        key={`${provider.provider_type}-${provider.provider_name}`}
+                        className="flex items-center p-3 border border-border rounded-md gap-3"
+                      >
+                        <Badge variant="secondary">
+                          {provider.provider_type}
+                        </Badge>
+                        <span>{provider.provider_name}</span>
+                        <span className="text-sm text-muted-foreground ml-auto">
+                          {new Date(provider.linked_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </TabsContent>
+            </Tabs>
+            <DialogFooter>
+              <Button size="sm" variant="outline" onClick={() => setIsDetailOpen(false)}>
+                {t("common.close")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
-    </Box>
+    </div>
   );
 }
 
@@ -447,7 +450,6 @@ function UserRolesPanel({
   allRoles: Array<{ id: string; name: string }>;
 }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const { data: userRoles, isLoading } = useUserRoles(userId);
   const assignRole = useAssignRole();
   const unassignRole = useUnassignRole();
@@ -455,16 +457,13 @@ function UserRolesPanel({
 
   const handleAssign = () => {
     if (!selectedRoleId) return;
+
     assignRole.mutate(
       { userId, role_id: selectedRoleId },
       {
         onSuccess: () => {
           setSelectedRoleId("");
-          toast({
-            title: t("users.roleAssigned"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("users.roleAssigned"));
         },
       },
     );
@@ -475,79 +474,75 @@ function UserRolesPanel({
       { userId, roleId },
       {
         onSuccess: () => {
-          toast({
-            title: t("users.roleUnassigned"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("users.roleUnassigned"));
         },
       },
     );
   };
 
   if (isLoading) {
-    return <Spinner />;
+    return <Loader2 className="h-4 w-4 animate-spin" />;
   }
 
-  const assignedRoleIds = new Set(userRoles?.map((r) => r.role_id) ?? []);
-  const availableRoles = allRoles.filter((r) => !assignedRoleIds.has(r.id));
+  const assignedRoleIds = new Set(userRoles?.map((role) => role.role_id) ?? []);
+  const availableRoles = allRoles.filter((role) => !assignedRoleIds.has(role.id));
 
   return (
-    <VStack align="stretch" spacing={4}>
-      {/* Current roles */}
+    <div className="flex flex-col gap-4">
       {userRoles?.map((assignment) => (
-        <HStack
+        <div
           key={assignment.role_id}
-          p={3}
-          borderWidth="1px"
-          borderRadius="md"
-          justify="space-between"
+          className="flex items-start justify-between p-3 border border-border rounded-md"
         >
-          <VStack align="start" spacing={0}>
-            <Text fontWeight="medium">{assignment.role_name}</Text>
+          <div className="flex flex-col">
+            <span className="font-medium">{assignment.role_name}</span>
             {assignment.scope && (
-              <Text fontSize="xs" color={semanticTokens.color.text.muted}>
+              <span className="text-xs text-muted-foreground">
                 {JSON.stringify(assignment.scope)}
-              </Text>
+              </span>
             )}
-          </VStack>
+          </div>
           <Button
-            size="xs"
-            colorScheme="red"
-            variant="outline"
+            size="sm"
+            variant="destructive"
             onClick={() => handleUnassign(assignment.role_id)}
-            isLoading={unassignRole.isPending}
+            disabled={unassignRole.isPending}
           >
+            {unassignRole.isPending && (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            )}
             {t("users.unassignRole")}
           </Button>
-        </HStack>
+        </div>
       ))}
 
-      <Divider />
+      <Separator />
 
-      {/* Assign new role */}
-      <HStack>
-        <Select
-          placeholder={t("users.selectRole")}
-          value={selectedRoleId}
-          onChange={(e) => setSelectedRoleId(e.target.value)}
-          flex={1}
-        >
-          {availableRoles.map((role) => (
-            <option key={role.id} value={role.id}>
-              {role.name}
-            </option>
-          ))}
+      <div className="flex items-start gap-2">
+        <Select value={selectedRoleId || "__none__"} onValueChange={(val) => setSelectedRoleId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("users.selectRole"), ...Object.fromEntries(availableRoles.map((role) => [role.id, role.name])) }}>
+          <SelectTrigger className="flex-1">
+            <SelectValue placeholder={t("users.selectRole")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">{t("users.selectRole")}</SelectItem>
+            {availableRoles.map((role) => (
+              <SelectItem key={role.id} value={role.id}>
+                {role.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
         <Button
-          colorScheme="brand"
+          size="sm"
           onClick={handleAssign}
-          isLoading={assignRole.isPending}
-          isDisabled={!selectedRoleId}
+          disabled={assignRole.isPending || !selectedRoleId}
         >
+          {assignRole.isPending && (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          )}
           {t("users.assignRole")}
         </Button>
-      </HStack>
-    </VStack>
+      </div>
+    </div>
   );
 }

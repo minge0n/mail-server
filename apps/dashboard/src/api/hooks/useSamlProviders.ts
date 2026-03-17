@@ -97,7 +97,7 @@ export function useSamlProviders() {
   return useQuery<SamlProvider[]>({
     queryKey: ["saml-providers"],
     queryFn: async () => {
-      const { data } = await client.get<SamlProvider[]>("/saml-providers");
+      const { data } = await client.get<SamlProvider[]>("/api/saml-providers");
       return data;
     },
   });
@@ -107,7 +107,7 @@ export function useSamlProvider(id: string | undefined) {
   return useQuery<SamlProvider>({
     queryKey: ["saml-providers", id],
     queryFn: async () => {
-      const { data } = await client.get<SamlProvider>(`/saml-providers/${id}`);
+      const { data } = await client.get<SamlProvider>(`/api/saml-providers/${id}`);
       return data;
     },
     enabled: !!id,
@@ -119,7 +119,7 @@ export function useCreateSamlProvider() {
 
   return useMutation({
     mutationFn: async (payload: CreateSamlProviderPayload): Promise<SamlProvider> => {
-      const { data } = await client.post<SamlProvider>("/saml-providers", payload);
+      const { data } = await client.post<SamlProvider>("/api/saml-providers", payload);
       return data;
     },
     onSuccess: () => {
@@ -136,7 +136,7 @@ export function useUpdateSamlProvider() {
       id,
       ...payload
     }: UpdateSamlProviderPayload & { id: string }): Promise<SamlProvider> => {
-      const { data } = await client.patch<SamlProvider>(`/saml-providers/${id}`, payload);
+      const { data } = await client.patch<SamlProvider>(`/api/saml-providers/${id}`, payload);
       return data;
     },
     onSuccess: () => {
@@ -150,7 +150,7 @@ export function useDeleteSamlProvider() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      await client.delete(`/saml-providers/${id}`);
+      await client.delete(`/api/saml-providers/${id}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["saml-providers"] });
@@ -163,7 +163,7 @@ export function useImportSamlMetadata() {
 
   return useMutation({
     mutationFn: async (payload: ImportMetadataPayload): Promise<SamlProvider> => {
-      const { data } = await client.post<SamlProvider>("/saml-providers/import-metadata", payload);
+      const { data } = await client.post<SamlProvider>("/api/saml-providers/import-metadata", payload);
       return data;
     },
     onSuccess: () => {
@@ -176,7 +176,7 @@ export function useSpMetadata(id: string | undefined) {
   return useQuery<SpMetadata>({
     queryKey: ["saml-providers", id, "sp-metadata"],
     queryFn: async () => {
-      const { data } = await client.get<SpMetadata>(`/saml-providers/${id}/sp-metadata`);
+      const { data } = await client.get<SpMetadata>(`/api/saml-providers/${id}/sp-metadata`);
       return data;
     },
     enabled: !!id,
@@ -186,8 +186,37 @@ export function useSpMetadata(id: string | undefined) {
 export function useTestSamlConfig() {
   return useMutation({
     mutationFn: async (id: string): Promise<TestConfigResult> => {
-      const { data } = await client.post<TestConfigResult>(`/saml-providers/${id}/test-config`);
+      const { data } = await client.post<TestConfigResult>(`/api/saml-providers/${id}/test-config`);
       return data;
     },
   });
+}
+
+export function useRegenerateSpCert() {
+  const queryClient = useQueryClient();
+  return useMutation<SamlProvider, Error, string>({
+    mutationFn: async (id) => {
+      const { data } = await client.post<SamlProvider>(
+        `/api/saml-providers/${id}/sp-certificate/regenerate`,
+      );
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["saml-providers"] });
+    },
+  });
+}
+
+export async function downloadSpCertificate(id: string, slug: string): Promise<void> {
+  const response = await client.get(`/api/saml-providers/${id}/sp-certificate`, {
+    responseType: "blob",
+  });
+  const url = window.URL.createObjectURL(new Blob([response.data]));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `sp-${slug}.crt`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
 }

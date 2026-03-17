@@ -29,4 +29,5 @@ CMD ["python", "-m", "imap_server"]
 # ─── Dev target (for docker-compose.dev.yml only) ───
 FROM builder AS dev
 ENV PATH="/app/.venv/bin:$PATH"
+ENV PYTHONPATH="/app/src:/app/libs/mail-common/src"
 CMD ["python", "-m", "imap_server"]

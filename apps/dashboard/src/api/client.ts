@@ -1,5 +1,5 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
-import toast from "react-hot-toast";
+import { toast } from "sonner";
 
 // Extend Axios config to support the _retry flag used by token refresh logic
 declare module "axios" {

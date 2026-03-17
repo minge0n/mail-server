@@ -1,19 +1,11 @@
-import {
-  Alert,
-  AlertIcon,
-  Box,
-  Button,
-  Center,
-  FormControl,
-  FormLabel,
-  Heading,
-  Input,
-  VStack,
-} from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
-import { semanticTokens } from "@/styles/themes.css";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loader2, AlertCircle } from "lucide-react";
 
 interface LoginActionData {
   error?: string;
@@ -40,57 +32,51 @@ export default function Login(): JSX.Element {
   }, [actionData]);
 
   return (
-    <Center h="100vh" bg={semanticTokens.color.bg.canvas}>
-      <Box
-        w="full"
-        maxW="400px"
-        p={8}
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="lg"
-        boxShadow="dark-lg"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
+    <div className="flex h-screen items-center justify-center bg-background px-4">
+      <div className="w-full max-w-[400px] border border-border bg-card p-6 md:p-8">
         <Form method="post">
-          <VStack spacing={5}>
-            <Heading size="lg">{t("login.title")}</Heading>
+          <div className="flex flex-col gap-4">
+            <h1 className="text-xl font-bold">{t("login.title")}</h1>
 
             {error && (
-              <Alert status="error" borderRadius="md">
-                <AlertIcon />
-                {error}
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
 
-            <FormControl isRequired>
-              <FormLabel>{t("login.username")}</FormLabel>
+            <div className="space-y-2">
+              <Label htmlFor="username">{t("login.username")} *</Label>
               <Input
+                id="username"
                 name="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 autoComplete="username"
               />
-            </FormControl>
+            </div>
 
-            <FormControl isRequired>
-              <FormLabel>{t("login.password")}</FormLabel>
+            <div className="space-y-2">
+              <Label htmlFor="password">{t("login.password")} *</Label>
               <Input
+                id="password"
                 name="password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
               />
-            </FormControl>
+            </div>
 
-            <Input type="hidden" name="redirectTo" value={loaderData?.redirectTo ?? "/"} />
+            <input type="hidden" name="redirectTo" value={loaderData?.redirectTo ?? "/"} />
 
-            <Button type="submit" colorScheme="brand" w="full" isLoading={isSubmitting}>
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("login.submit")}
             </Button>
-          </VStack>
+          </div>
         </Form>
-      </Box>
-    </Center>
+      </div>
+    </div>
   );
 }

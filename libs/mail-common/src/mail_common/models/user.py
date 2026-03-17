@@ -107,3 +107,34 @@ class AuthProviderLink(Base):
 
     def __repr__(self) -> str:
         return f"<AuthProviderLink(user_id={self.user_id}, provider={self.provider_name!r})>"
+
+
+class EmailAlias(Base):
+    """Alias address that forwards to a mailbox."""
+
+    __tablename__ = "email_aliases"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=generate_uuid
+    )
+    mailbox_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("mailboxes.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    alias_address: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    mailbox: Mapped["Mailbox"] = relationship(  # type: ignore[name-defined]  # noqa: F821
+        "Mailbox", back_populates="aliases"
+    )
+
+    __table_args__ = (Index("ix_email_aliases_mailbox_id", "mailbox_id"),)
+
+    def __repr__(self) -> str:
+        return f"<EmailAlias(alias_address={self.alias_address!r}, mailbox_id={self.mailbox_id})>"

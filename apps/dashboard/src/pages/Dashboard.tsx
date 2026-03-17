@@ -1,20 +1,8 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Center,
-  Heading,
-  SimpleGrid,
-  Spinner,
-  Stat,
-  StatHelpText,
-  StatLabel,
-  StatNumber,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useHealthDetail } from "@/api/hooks/useHealth";
-import { semanticTokens } from "@/styles/themes.css";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 
 export default function Dashboard() {
   const { t } = useTranslation();
@@ -22,17 +10,17 @@ export default function Dashboard() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (isError || !data) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
@@ -44,46 +32,40 @@ export default function Dashboard() {
   ];
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("dashboard.title")}
-      </Heading>
+    <div>
+      <h1 className="text-xl font-bold mb-6">{t("dashboard.title")}</h1>
 
-      <SimpleGrid columns={{ base: 1, md: 3 }} spacing={6}>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {services.map((svc) => (
-          <Box
+          <div
             key={svc.name}
-            p={5}
-            bg={semanticTokens.color.bg.surface}
-            borderRadius="lg"
-            boxShadow="sm"
-            borderWidth="1px"
-            borderColor={semanticTokens.color.border.subtle}
+            className="p-4 border border-border"
           >
-            <Stat>
-              <StatLabel fontSize="md" fontWeight="semibold">
-                {svc.name}
-              </StatLabel>
-              <StatNumber>
+            <div>
+              <p className="text-sm font-semibold mb-2">{svc.name}</p>
+              <div>
                 <Badge
-                  colorScheme={svc.status === "up" ? "green" : "red"}
-                  fontSize="md"
-                  px={2}
-                  py={1}
-                  borderRadius="md"
+                  variant="outline"
+                  className={
+                    svc.status === "up"
+                      ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600"
+                      : "border-red-600/30 bg-red-500/10 text-red-600"
+                  }
                 >
-                  {svc.status === "up" ? t("dashboard.healthy") : t("dashboard.unhealthy")}
+                  {svc.status === "up"
+                    ? t("dashboard.healthy")
+                    : t("dashboard.unhealthy")}
                 </Badge>
-              </StatNumber>
+              </div>
               {svc.latency_ms !== undefined && (
-                <StatHelpText>
+                <p className="text-xs text-muted-foreground mt-1">
                   {t("dashboard.latency")}: {svc.latency_ms}ms
-                </StatHelpText>
+                </p>
               )}
-            </Stat>
-          </Box>
+            </div>
+          </div>
         ))}
-      </SimpleGrid>
-    </Box>
+      </div>
+    </div>
   );
 }

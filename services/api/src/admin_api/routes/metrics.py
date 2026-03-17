@@ -6,6 +6,7 @@ Endpoints:
     GET /health/live   — Liveness probe (always 200).
 """
 
+import asyncio
 import json
 import logging
 import time
@@ -102,8 +103,13 @@ async def readiness(request: Request) -> Response:
     # Kafka
     try:
         producer = request.app.state.kafka_producer
-        await producer.client._wait_on_metadata(0.5)  # type: ignore[attr-defined]
-        checks["kafka"] = {"status": "up"}
+        start = time.monotonic()
+        await asyncio.wait_for(
+            producer.client.force_metadata_update(),
+            timeout=3.0,
+        )
+        latency = round((time.monotonic() - start) * 1000, 1)
+        checks["kafka"] = {"status": "up", "latency_ms": latency}
     except Exception as exc:
         logger.warning("Readiness: Kafka check failed: %s", exc)
         checks["kafka"] = {"status": "down", "error": str(exc)}

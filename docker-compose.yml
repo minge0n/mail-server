@@ -86,7 +86,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth:8081
-      MAIL_HOSTNAME: ${MAIL_HOSTNAME}
+      MAIL_ENV: ${MAIL_ENV:-dev}
     volumes:
       - ./certs:/certs:ro
     healthcheck:
@@ -118,11 +118,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth:8081
-      MAIL_HOSTNAME: ${MAIL_HOSTNAME}
-      RELAY_HOST: ${RELAY_HOST:-}
-      RELAY_PORT: ${RELAY_PORT:-587}
-      RELAY_USERNAME: ${RELAY_USERNAME:-}
-      RELAY_PASSWORD: ${RELAY_PASSWORD:-}
+      MAIL_ENV: ${MAIL_ENV:-dev}
     volumes:
       - ./certs:/certs:ro
       - dkim-keys:/data/dkim:ro
@@ -150,6 +146,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth:8081
+      MAIL_ENV: ${MAIL_ENV:-dev}
     volumes:
       - ./certs:/certs:ro
     healthcheck:
@@ -181,8 +178,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       JWT_PRIVATE_KEY_PATH: /certs/jwt-private.pem
       JWT_PUBLIC_KEY_PATH: /certs/jwt-public.pem
-      MAIL_ADMIN_EMAIL: ${MAIL_ADMIN_EMAIL}
-      MAIL_ADMIN_PASSWORD: ${MAIL_ADMIN_PASSWORD}
+      MAIL_ENV: ${MAIL_ENV:-dev}
     volumes:
       - ./certs:/certs:rw
     healthcheck:
@@ -210,6 +206,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://mail:${POSTGRES_PASSWORD}@postgres/mailserver
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MAIL_ENV: ${MAIL_ENV:-dev}
     healthcheck:
       test: ["CMD-SHELL", "test -f /tmp/filter-healthy && [ $(($(date +%s) - $(stat -c %Y /tmp/filter-healthy 2>/dev/null || echo 0))) -lt 60 ]"]
       interval: 30s
@@ -235,7 +232,7 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_SERVICE_URL: http://auth:8081
-      DEFAULT_LANGUAGE: ${DEFAULT_LANGUAGE:-en}
+      MAIL_ENV: ${MAIL_ENV:-dev}
     volumes:
       - ./certs:/certs:rw    # Read-write for ACME cert provisioning
     healthcheck:

@@ -1,29 +1,14 @@
-import {
-  Alert,
-  AlertIcon,
-  Box,
-  Button,
-  Center,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  NumberDecrementStepper,
-  NumberIncrementStepper,
-  NumberInput,
-  NumberInputField,
-  NumberInputStepper,
-  Radio,
-  RadioGroup,
-  Spinner,
-  Stack,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 import { useConfigNamespace, useUpdateConfig } from "@/api/hooks/useConfig";
-import { semanticTokens } from "@/styles/themes.css";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 
 function getConfigValue(
   entries: Array<{ key: string; value: unknown }> | undefined,
@@ -36,7 +21,6 @@ function getConfigValue(
 
 export default function Settings() {
   const { t } = useTranslation();
-  const toast = useToast();
   const updateConfig = useUpdateConfig();
 
   const {
@@ -72,13 +56,8 @@ export default function Settings() {
   }, [filterConfig]);
 
   const showSuccess = useCallback(() => {
-    toast({
-      title: t("settings.saved"),
-      status: "success",
-      duration: 3000,
-      isClosable: true,
-    });
-  }, [toast, t]);
+    toast.success(t("settings.saved"));
+  }, [t]);
 
   const saveServerMode = () => {
     updateConfig.mutate(
@@ -119,159 +98,124 @@ export default function Settings() {
 
   if (serverLoading || filterLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="xl" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   if (serverError || filterError) {
     return (
-      <Alert status="error" borderRadius="md">
-        <AlertIcon />
-        {t("common.error")}
+      <Alert variant="destructive">
+        <AlertCircle className="h-4 w-4" />
+        <AlertDescription>{t("common.error")}</AlertDescription>
       </Alert>
     );
   }
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("settings.title")}
-      </Heading>
+    <div>
+      <h1 className="mb-6 text-2xl font-semibold">{t("settings.title")}</h1>
 
-      <VStack spacing={8} align="stretch">
+      <div className="flex flex-col gap-8">
         {/* Server Mode */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("settings.serverSettings")}
-          </Heading>
-          <FormControl mb={4}>
-            <FormLabel>{t("settings.serverMode")}</FormLabel>
-            <RadioGroup value={serverMode} onChange={setServerMode}>
-              <Stack direction="row" spacing={6}>
-                <Radio value="inbound-only">{t("settings.inboundOnly")}</Radio>
-                <Radio value="outbound-only">{t("settings.outboundOnly")}</Radio>
-                <Radio value="both">{t("settings.both")}</Radio>
-              </Stack>
+        <div className="border border-border p-6">
+          <h2 className="mb-4 text-lg font-semibold">{t("settings.serverSettings")}</h2>
+          <div className="mb-4 space-y-1.5">
+            <Label>{t("settings.serverMode")}</Label>
+            <RadioGroup value={serverMode} onValueChange={setServerMode} className="flex flex-row gap-6">
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="inbound-only" id="mode-inbound" />
+                <Label htmlFor="mode-inbound">{t("settings.inboundOnly")}</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="outbound-only" id="mode-outbound" />
+                <Label htmlFor="mode-outbound">{t("settings.outboundOnly")}</Label>
+              </div>
+              <div className="flex items-center gap-2">
+                <RadioGroupItem value="both" id="mode-both" />
+                <Label htmlFor="mode-both">{t("settings.both")}</Label>
+              </div>
             </RadioGroup>
-          </FormControl>
-          <Button colorScheme="brand" onClick={saveServerMode} isLoading={updateConfig.isPending}>
+          </div>
+          <Button onClick={saveServerMode} disabled={updateConfig.isPending}>
+            {updateConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("settings.save")}
           </Button>
-        </Box>
+        </div>
 
-        <Divider />
+        <Separator />
 
         {/* Mail Settings */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("settings.mailSettings")}
-          </Heading>
-          <VStack spacing={4} align="stretch">
-            <FormControl>
-              <FormLabel>{t("settings.maxMessageSize")}</FormLabel>
-              <NumberInput value={maxMessageSize} onChange={setMaxMessageSize} min={0}>
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
-            <FormControl>
-              <FormLabel>{t("settings.maxRecipients")}</FormLabel>
-              <NumberInput value={maxRecipients} onChange={setMaxRecipients} min={1}>
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
+        <div className="border border-border p-6">
+          <h2 className="mb-4 text-lg font-semibold">{t("settings.mailSettings")}</h2>
+          <div className="flex flex-col gap-4">
+            <div className="space-y-1.5">
+              <Label>{t("settings.maxMessageSize")}</Label>
+              <Input
+                type="number"
+                value={maxMessageSize}
+                onChange={(e) => setMaxMessageSize(e.target.value)}
+                min={0}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("settings.maxRecipients")}</Label>
+              <Input
+                type="number"
+                value={maxRecipients}
+                onChange={(e) => setMaxRecipients(e.target.value)}
+                min={1}
+              />
+            </div>
             <Button
-              colorScheme="brand"
               onClick={saveMailSettings}
-              isLoading={updateConfig.isPending}
-              alignSelf="flex-start"
+              disabled={updateConfig.isPending}
+              className="self-start"
             >
+              {updateConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("settings.save")}
             </Button>
-          </VStack>
-        </Box>
+          </div>
+        </div>
 
-        <Divider />
+        <Separator />
 
         {/* Filter Settings */}
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={6}
-          borderRadius="lg"
-          boxShadow="sm"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Heading size="md" mb={4}>
-            {t("settings.filterSettings")}
-          </Heading>
-          <VStack spacing={4} align="stretch">
-            <FormControl>
-              <FormLabel>{t("settings.spamThreshold")}</FormLabel>
-              <NumberInput
+        <div className="border border-border p-6">
+          <h2 className="mb-4 text-lg font-semibold">{t("settings.filterSettings")}</h2>
+          <div className="flex flex-col gap-4">
+            <div className="space-y-1.5">
+              <Label>{t("settings.spamThreshold")}</Label>
+              <Input
+                type="number"
                 value={spamThreshold}
-                onChange={setSpamThreshold}
+                onChange={(e) => setSpamThreshold(e.target.value)}
                 min={0}
                 step={0.1}
-                precision={1}
-              >
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
-            <FormControl>
-              <FormLabel>{t("settings.quarantineThreshold")}</FormLabel>
-              <NumberInput
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>{t("settings.quarantineThreshold")}</Label>
+              <Input
+                type="number"
                 value={quarantineThreshold}
-                onChange={setQuarantineThreshold}
+                onChange={(e) => setQuarantineThreshold(e.target.value)}
                 min={0}
                 step={0.1}
-                precision={1}
-              >
-                <NumberInputField />
-                <NumberInputStepper>
-                  <NumberIncrementStepper />
-                  <NumberDecrementStepper />
-                </NumberInputStepper>
-              </NumberInput>
-            </FormControl>
+              />
+            </div>
             <Button
-              colorScheme="brand"
               onClick={saveFilterSettings}
-              isLoading={updateConfig.isPending}
-              alignSelf="flex-start"
+              disabled={updateConfig.isPending}
+              className="self-start"
             >
+              {updateConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("settings.save")}
             </Button>
-          </VStack>
-        </Box>
-      </VStack>
-    </Box>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

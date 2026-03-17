@@ -1,9 +1,5 @@
 """Configuration management: pydantic-settings for infra, DB for business settings."""
 
-from pathlib import Path
-from typing import Any
-
-import yaml
 from pydantic_settings import BaseSettings
 
 
@@ -11,7 +7,8 @@ class BaseConfig(BaseSettings):
     """Base configuration loaded from environment variables.
 
     Infrastructure-level settings only (DB URL, Kafka, Redis, JWT, etc.).
-    Business settings are managed via DB server_config table + Dashboard UI.
+    Business settings (hostname, language, admin account) are managed via
+    the setup wizard and DB server_config table + Dashboard UI.
     """
 
     # Database
@@ -26,13 +23,11 @@ class BaseConfig(BaseSettings):
     # Auth service
     auth_service_url: str = "http://localhost:8081"
 
-    # Server
-    mail_hostname: str = "localhost"
+    # Logging
     mail_log_level: str = "info"
 
-    # Admin bootstrap (used only when DB is empty)
-    mail_admin_email: str = ""
-    mail_admin_password: str = ""
+    # Environment (dev / staging / production)
+    mail_env: str = "dev"
 
     # JWT (RS256)
     jwt_private_key_path: str = "/certs/jwt-private.pem"
@@ -42,20 +37,4 @@ class BaseConfig(BaseSettings):
     jwt_issuer: str = "mail-server-auth"
     jwt_audience: str = "mail-server"
 
-    # Default language
-    default_language: str = "en"
-
     model_config = {"env_prefix": "", "case_sensitive": False}
-
-
-def load_seed_data(path: str | Path) -> dict[str, Any]:
-    """Load seed data from a YAML file.
-
-    Args:
-        path: Path to config.seed.yaml.
-
-    Returns:
-        Parsed YAML as a dictionary.
-    """
-    with open(path) as f:
-        return yaml.safe_load(f) or {}

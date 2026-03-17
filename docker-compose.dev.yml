@@ -26,6 +26,7 @@ services:
       - ./services/smtp-inbound/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword
 
@@ -38,6 +39,7 @@ services:
       - ./services/smtp-outbound/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword
 
@@ -50,6 +52,7 @@ services:
       - ./services/imap/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword
 
@@ -64,6 +67,7 @@ services:
       - ./services/auth/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword
 
@@ -78,6 +82,7 @@ services:
       - ./services/filter/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword
 
@@ -93,5 +98,6 @@ services:
       - ./services/api/src:/app/src:ro
       - ./libs/mail-common/src:/app/libs/mail-common/src:ro
     environment:
+      MAIL_ENV: dev
       MAIL_LOG_LEVEL: debug
       POSTGRES_PASSWORD: devpassword

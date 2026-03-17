@@ -1,0 +1,85 @@
+graph TB
+  subgraph external["External"]
+    MTA["Remote MTA<br/>(other mail servers)"]
+    Client["Mail Clients<br/>(Thunderbird, etc.)"]
+    Browser["Browser"]
+  end
+
+  subgraph docker["Docker Compose"]
+
+    subgraph infra["Infrastructure"]
+      PG[("PostgreSQL 16")]
+      Kafka["Apache Kafka<br/>(KRaft)"]
+      Redis["Redis 7"]
+    end
+
+    subgraph app["Application Services"]
+      SMTP_IN["smtp-inbound<br/><i>:25</i>"]
+      SMTP_OUT["smtp-outbound<br/><i>:587, :465</i>"]
+      IMAP["imap<br/><i>:993</i>"]
+      Filter["filter"]
+      Auth["auth<br/><i>:8081 internal</i>"]
+      API["api<br/><i>:8080</i>"]
+    end
+
+    subgraph frontend["Frontend"]
+      Dashboard["dashboard<br/><i>:3000</i><br/>React + Chakra UI"]
+    end
+
+    %% Inbound mail flow
+    MTA -- "Port 25" --> SMTP_IN
+    SMTP_IN -- "mail.inbound" --> Kafka
+    Kafka -- "mail.inbound" --> Filter
+    Filter -- "mail.filtered" --> Kafka
+    Kafka -- "mail.filtered" --> PG
+
+    %% Outbound mail flow
+    Client -- "Port 587/465" --> SMTP_OUT
+    Kafka -- "mail.outbound" --> SMTP_OUT
+    SMTP_OUT --> MTA
+
+    %% IMAP
+    Client -- "Port 993" --> IMAP
+    IMAP --> PG
+    Redis -. "IDLE notify<br/>(Pub/Sub)" .-> IMAP
+
+    %% Dashboard & API
+    Browser -- "Port 3000" --> Dashboard
+    Dashboard --> API
+    API --> Auth
+    API --> PG
+    API --> Kafka
+    API --> Redis
+
+    %% Auth
+    Auth --> PG
+    Auth --> Redis
+
+    %% Auth providers
+    Auth -. "Local (Argon2id)" .-> PG
+    Auth -. "OIDC / SAML" .-> ExtIdP["External IdP<br/>(Google, Okta, ...)"]
+
+    %% Config propagation
+    API -- "config.changes" --> Kafka
+    Kafka -. "config.changes" .-> SMTP_IN
+    Kafka -. "config.changes" .-> SMTP_OUT
+    Kafka -. "config.changes" .-> Filter
+    Kafka -. "config.changes" .-> Auth
+
+    %% Filter to DB
+    Filter --> PG
+    Filter --> Redis
+    SMTP_IN --> Redis
+    SMTP_OUT --> PG
+  end
+
+  %% Styling
+  classDef infraNode fill:#1a365d,stroke:#2b6cb0,color:#fff
+  classDef appNode fill:#1a202c,stroke:#4a5568,color:#e2e8f0
+  classDef feNode fill:#2d3748,stroke:#805ad5,color:#e9d8fd
+  classDef extNode fill:#171923,stroke:#718096,color:#a0aec0
+
+  class PG,Kafka,Redis infraNode
+  class SMTP_IN,SMTP_OUT,IMAP,Filter,Auth,API appNode
+  class Dashboard feNode
+  class MTA,Client,Browser,ExtIdP extNode

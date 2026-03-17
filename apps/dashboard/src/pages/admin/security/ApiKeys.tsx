@@ -1,44 +1,33 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Checkbox,
-  Code,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useClipboard,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApiKeys, useCreateApiKey, useRevokeApiKey } from "@/api/hooks/useApiKeys";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useClipboard } from "@/hooks/useClipboard";
+import { toast } from "sonner";
 
 export default function ApiKeys() {
   const { t } = useTranslation();
-  const _toast = useToast();
   const { data: apiKeys, isLoading } = useApiKeys();
   const createKey = useCreateApiKey();
   const revokeKey = useRevokeApiKey();
@@ -50,7 +39,7 @@ export default function ApiKeys() {
   const [rawKey, setRawKey] = useState<string | null>(null);
   const { hasCopied, onCopy } = useClipboard(rawKey ?? "");
 
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [isRevokeOpen, setIsRevokeOpen] = useState(false);
   const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
 
   const handleCreate = () => {
@@ -76,14 +65,14 @@ export default function ApiKeys() {
 
   const confirmRevoke = (id: string) => {
     setRevokeTargetId(id);
-    onOpen();
+    setIsRevokeOpen(true);
   };
 
   const handleRevoke = () => {
     if (revokeTargetId) {
       revokeKey.mutate(revokeTargetId, {
         onSettled: () => {
-          onClose();
+          setIsRevokeOpen(false);
           setRevokeTargetId(null);
         },
       });
@@ -92,147 +81,155 @@ export default function ApiKeys() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   return (
-    <Box>
-      <Heading size="lg" mb={3}>
+    <div>
+      <h1 className="text-xl font-bold mb-3">
         {t("admin.security.apiKeys")}
-      </Heading>
+      </h1>
 
       {rawKey && (
-        <Alert status="warning" mb={3} borderRadius="md">
-          <AlertIcon />
-          <Box flex={1}>
-            <AlertDescription fontSize="sm">{t("profile.rawKeyWarning")}</AlertDescription>
-            <HStack mt={1}>
-              <Code p={1} fontSize="xs" wordBreak="break-all">
+        <Alert className="mb-3 border-yellow-500 bg-yellow-50 dark:bg-yellow-950">
+          <AlertCircle className="h-4 w-4 text-yellow-600" />
+          <div className="flex-1">
+            <AlertDescription className="text-sm">{t("profile.rawKeyWarning")}</AlertDescription>
+            <div className="flex items-center gap-2 mt-1">
+              <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono break-all">
                 {rawKey}
-              </Code>
-              <Button variant="dense" onClick={onCopy}>
+              </code>
+              <Button variant="outline" size="sm" onClick={onCopy}>
                 {hasCopied ? t("profile.copied") : t("profile.copyKey")}
               </Button>
-            </HStack>
-          </Box>
+            </div>
+          </div>
         </Alert>
       )}
 
-      <Box bg="white" borderRadius="md" boxShadow="sm" overflowX="auto" mb={4}>
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("profile.keyName")}</Th>
-              <Th>Prefix</Th>
-              <Th>{t("profile.protocols")}</Th>
-              <Th>{t("profile.lastUsed")}</Th>
-              <Th>{t("dashboard.status")}</Th>
-              <Th>{t("queue.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+      <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("profile.keyName")}</TableHead>
+              <TableHead>Prefix</TableHead>
+              <TableHead>{t("profile.protocols")}</TableHead>
+              <TableHead>{t("profile.lastUsed")}</TableHead>
+              <TableHead>{t("dashboard.status")}</TableHead>
+              <TableHead>{t("queue.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {apiKeys?.map((key) => (
-              <Tr key={key.id}>
-                <Td fontSize="sm">{key.name}</Td>
-                <Td>
-                  <Code fontSize="xs">{key.key_prefix}</Code>
-                </Td>
-                <Td fontSize="xs">{key.allowed_protocols.join(", ").toUpperCase()}</Td>
-                <Td fontSize="xs" color="gray.600">
+              <TableRow key={key.id}>
+                <TableCell className="text-sm">{key.name}</TableCell>
+                <TableCell>
+                  <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">{key.key_prefix}</code>
+                </TableCell>
+                <TableCell className="text-xs">{key.allowed_protocols.join(", ").toUpperCase()}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">
                   {key.last_used_at
                     ? new Date(key.last_used_at).toLocaleDateString()
                     : t("profile.never")}
-                </Td>
-                <Td>
-                  <Badge colorScheme={key.is_active ? "green" : "gray"} fontSize="2xs">
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`${key.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"} text-[10px]`}>
                     {key.is_active ? t("profile.active") : t("profile.inactive")}
                   </Badge>
-                </Td>
-                <Td>
+                </TableCell>
+                <TableCell>
                   {key.is_active && (
-                    <Button variant="dense" colorScheme="red" onClick={() => confirmRevoke(key.id)}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className=""
+                      onClick={() => confirmRevoke(key.id)}
+                    >
                       {t("profile.revoke")}
                     </Button>
                   )}
-                </Td>
-              </Tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </Tbody>
-        </Table>
-      </Box>
+          </TableBody>
+      </DataTable>
 
       {/* Create new key */}
-      <Box bg="white" p={4} borderRadius="md" boxShadow="sm">
-        <Heading size="sm" mb={3}>
+      <div className="border border-border p-4 mt-4">
+        <h3 className="text-sm font-semibold mb-3">
           {t("profile.createKey")}
-        </Heading>
-        <VStack spacing={3} align="stretch" maxW="350px">
-          <FormControl>
-            <FormLabel>{t("profile.keyName")}</FormLabel>
+        </h3>
+        <div className="flex flex-col gap-3 max-w-[350px]">
+          <div className="space-y-1.5">
+            <Label>{t("profile.keyName")}</Label>
             <Input
               value={keyName}
               onChange={(e) => setKeyName(e.target.value)}
               placeholder="My API Key"
             />
-          </FormControl>
-          <FormControl>
-            <FormLabel>{t("profile.protocols")}</FormLabel>
-            <HStack spacing={4}>
-              <Checkbox
-                size="sm"
-                isChecked={smtpChecked}
-                onChange={(e) => setSmtpChecked(e.target.checked)}
-              >
+          </div>
+          <div className="space-y-1.5">
+            <Label>{t("profile.protocols")}</Label>
+            <div className="flex items-center gap-4">
+              <label className="flex items-center gap-1.5 text-sm">
+                <Checkbox
+                  checked={smtpChecked}
+                  onCheckedChange={(checked) => setSmtpChecked(checked === true)}
+                />
                 {t("profile.smtp")}
-              </Checkbox>
-              <Checkbox
-                size="sm"
-                isChecked={imapChecked}
-                onChange={(e) => setImapChecked(e.target.checked)}
-              >
+              </label>
+              <label className="flex items-center gap-1.5 text-sm">
+                <Checkbox
+                  checked={imapChecked}
+                  onCheckedChange={(checked) => setImapChecked(checked === true)}
+                />
                 {t("profile.imap")}
-              </Checkbox>
-            </HStack>
-          </FormControl>
-          <FormControl>
-            <FormLabel>
+              </label>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <Label>
               {t("profile.expiresAt")} ({t("profile.noExpiry")})
-            </FormLabel>
+            </Label>
             <Input type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-          </FormControl>
+          </div>
           <Button
-            colorScheme="brand"
+            size="sm"
             onClick={handleCreate}
-            isLoading={createKey.isPending}
-            isDisabled={!keyName || (!smtpChecked && !imapChecked)}
-            alignSelf="flex-start"
+            disabled={createKey.isPending || !keyName || (!smtpChecked && !imapChecked)}
+            className="self-start"
           >
+            {createKey.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("profile.create")}
           </Button>
-        </VStack>
-      </Box>
+        </div>
+      </div>
 
       {/* Revoke confirmation */}
-      <Modal isOpen={isOpen} onClose={onClose} isCentered size="sm">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("profile.revoke")}</ModalHeader>
-          <ModalBody>
-            <Text fontSize="sm">{t("profile.revokeConfirm")}</Text>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={onClose}>
+      <Dialog open={isRevokeOpen} onOpenChange={setIsRevokeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("profile.revoke")}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">{t("profile.revokeConfirm")}</p>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsRevokeOpen(false)}>
               {t("common.cancel")}
             </Button>
-            <Button colorScheme="red" onClick={handleRevoke} isLoading={revokeKey.isPending}>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleRevoke}
+              disabled={revokeKey.isPending}
+            >
+              {revokeKey.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("profile.revoke")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

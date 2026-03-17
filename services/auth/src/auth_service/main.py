@@ -22,7 +22,9 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from auth_service.api import router
-from auth_service.bootstrap import auto_create_admin, seed_config_data, seed_rbac_data
+
+# Bootstrap functions retained for CLI usage only (e.g. create-admin command).
+# Startup seeding is now handled by the API setup wizard.
 from mail_common.config import BaseConfig
 from mail_common.database import create_engine, create_session_factory
 from mail_common.logging import setup_logging
@@ -193,11 +195,13 @@ async def load_saml_providers_from_db(app: FastAPI) -> list[dict[str, Any]]:
                         auth_service_url=auth_service_url,
                         redis=app.state.redis,
                     )
-                    providers.append({
-                        "slug": row.slug,
-                        "display_name": row.name,
-                        "_provider": saml_provider,
-                    })
+                    providers.append(
+                        {
+                            "slug": row.slug,
+                            "display_name": row.name,
+                            "_provider": saml_provider,
+                        }
+                    )
                 except Exception:
                     logger.warning(
                         "Failed to initialise SAML provider %s — skipping",
@@ -291,30 +295,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     app.state.jwt_public_key = public_key
 
     # --- Bootstrap ---
-    async with session_factory() as session:
-        try:
-            await seed_rbac_data(session)
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            logger.exception("Failed to seed RBAC data")
-
-    async with session_factory() as session:
-        try:
-            seed_path = Path("config.seed.yaml")
-            await seed_config_data(session, seed_path if seed_path.exists() else None)
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            logger.exception("Failed to seed config data")
-
-    async with session_factory() as session:
-        try:
-            await auto_create_admin(session, config)
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            logger.exception("Failed to bootstrap admin user")
+    # RBAC, config, and admin user creation are handled by the setup wizard
+    # (POST /setup/complete on the API service). The auth service no longer
+    # seeds data on startup. Legacy bootstrap functions remain in bootstrap.py
+    # for the CLI admin creation tool.
 
     # --- Load identity providers from DB ---
     await load_oidc_providers_from_db(app)

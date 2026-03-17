@@ -1,32 +1,22 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Checkbox,
-  Code,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Th,
-  Thead,
-  Tr,
-  useClipboard,
-  VStack,
-} from "@chakra-ui/react";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApiKeys, useCreateApiKey, useRevokeApiKey } from "@/api/hooks/useApiKeys";
-import { semanticTokens } from "@/styles/themes.css";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { useClipboard } from "@/hooks/useClipboard";
 
 export default function PortalApiKeys(): JSX.Element {
   const { t } = useTranslation();
@@ -58,120 +48,124 @@ export default function PortalApiKeys(): JSX.Element {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-6 w-6 animate-spin" />
+      </div>
     );
   }
 
   return (
-    <Box>
-      <Heading size="md" mb={4}>
-        {t("portalNav.apiKeys")}
-      </Heading>
+    <div>
+      <h1 className="mb-4 text-xl font-bold">{t("portalNav.apiKeys")}</h1>
 
       {rawKey !== null && (
-        <Alert status="warning" mb={4} borderRadius="md">
-          <AlertIcon />
-          <Box flex={1}>
+        <Alert className="mb-4 border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-700 dark:bg-orange-950 dark:text-orange-200">
+          <div className="flex-1">
             <AlertDescription>{t("profile.rawKeyWarning")}</AlertDescription>
-            <HStack mt={2}>
-              <Code p={2} fontSize="sm" wordBreak="break-all">
+            <div className="mt-2 flex items-center gap-2">
+              <code className="break-all rounded bg-muted px-2 py-1 text-sm font-mono">
                 {rawKey}
-              </Code>
-              <Button size="sm" onClick={onCopy}>
+              </code>
+              <Button size="sm" variant="outline" onClick={onCopy}>
                 {hasCopied ? t("profile.copied") : t("profile.copyKey")}
               </Button>
-            </HStack>
-          </Box>
+            </div>
+          </div>
         </Alert>
       )}
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        p={4}
-        borderRadius="md"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-        mb={4}
-      >
-        <VStack spacing={3} align="stretch">
-          <FormControl>
-            <FormLabel fontSize="sm">{t("profile.keyName")}</FormLabel>
-            <Input size="sm" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-          </FormControl>
-          <HStack>
-            <Checkbox isChecked={smtpChecked} onChange={(e) => setSmtpChecked(e.target.checked)}>
-              SMTP
-            </Checkbox>
-            <Checkbox isChecked={imapChecked} onChange={(e) => setImapChecked(e.target.checked)}>
-              IMAP
-            </Checkbox>
-          </HStack>
+      <div className="mb-4 border border-border p-4">
+        <div className="flex flex-col gap-3">
+          <div className="space-y-1.5">
+            <Label className="text-sm">{t("profile.keyName")}</Label>
+            <Input
+              className="h-8"
+              value={keyName}
+              onChange={(e) => setKeyName(e.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                checked={smtpChecked}
+                onCheckedChange={(checked) => setSmtpChecked(checked === true)}
+              />
+              <Label className="text-sm font-normal">{t("profile.smtp")}</Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                checked={imapChecked}
+                onCheckedChange={(checked) => setImapChecked(checked === true)}
+              />
+              <Label className="text-sm font-normal">{t("profile.imap")}</Label>
+            </div>
+          </div>
           <Button
             size="sm"
-            colorScheme="brand"
             onClick={handleCreate}
-            isDisabled={keyName.length === 0}
+            disabled={keyName.length === 0}
           >
             {t("profile.createKey")}
           </Button>
-        </VStack>
-      </Box>
+        </div>
+      </div>
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        borderRadius="md"
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-        overflowX="auto"
-      >
-        <Table size="sm">
-          <Thead>
-            <Tr>
-              <Th fontSize="xs">{t("profile.keyName")}</Th>
-              <Th fontSize="xs">{t("profile.keyPrefix")}</Th>
-              <Th fontSize="xs">{t("profile.protocols")}</Th>
-              <Th fontSize="xs">{t("profile.lastUsed")}</Th>
-              <Th fontSize="xs">{t("dashboard.status")}</Th>
-              <Th />
-            </Tr>
-          </Thead>
-          <Tbody>
-            {(apiKeys ?? []).map((key) => (
-              <Tr key={key.id}>
-                <Td fontSize="sm">{key.name}</Td>
-                <Td>
-                  <Code fontSize="xs">{key.key_prefix}</Code>
-                </Td>
-                <Td fontSize="sm">{key.allowed_protocols.join(", ").toUpperCase()}</Td>
-                <Td fontSize="sm">
-                  {key.last_used_at !== null && key.last_used_at !== undefined
-                    ? new Date(key.last_used_at).toLocaleDateString()
-                    : t("profile.never")}
-                </Td>
-                <Td>
-                  <Badge fontSize="xs" colorScheme={key.is_active ? "green" : "gray"}>
-                    {key.is_active ? t("profile.active") : t("profile.inactive")}
-                  </Badge>
-                </Td>
-                <Td>
-                  {key.is_active && (
-                    <Button
-                      size="xs"
-                      colorScheme="red"
-                      variant="outline"
-                      onClick={() => revokeKey.mutate(key.id)}
-                    >
-                      {t("profile.revoke")}
-                    </Button>
-                  )}
-                </Td>
-              </Tr>
-            ))}
-          </Tbody>
-        </Table>
-      </Box>
-    </Box>
+      <DataTable>
+        <TableHeader>
+          <TableRow>
+            <TableHead className="text-xs">{t("profile.keyName")}</TableHead>
+            <TableHead className="text-xs">{t("profile.keyPrefix")}</TableHead>
+            <TableHead className="text-xs">{t("profile.protocols")}</TableHead>
+            <TableHead className="text-xs">{t("profile.lastUsed")}</TableHead>
+            <TableHead className="text-xs">{t("dashboard.status")}</TableHead>
+            <TableHead />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {(apiKeys ?? []).map((key) => (
+            <TableRow key={key.id}>
+              <TableCell className="text-sm">{key.name}</TableCell>
+              <TableCell>
+                <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">
+                  {key.key_prefix}
+                </code>
+              </TableCell>
+              <TableCell className="text-sm">
+                {key.allowed_protocols.join(", ").toUpperCase()}
+              </TableCell>
+              <TableCell className="text-sm">
+                {key.last_used_at !== null && key.last_used_at !== undefined
+                  ? new Date(key.last_used_at).toLocaleDateString()
+                  : t("profile.never")}
+              </TableCell>
+              <TableCell>
+                <Badge
+                  variant="outline"
+                  className={
+                    key.is_active
+                      ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600"
+                      : "text-muted-foreground"
+                  }
+                >
+                  {key.is_active ? t("profile.active") : t("profile.inactive")}
+                </Badge>
+              </TableCell>
+              <TableCell>
+                {key.is_active && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-destructive"
+                    onClick={() => revokeKey.mutate(key.id)}
+                  >
+                    {t("profile.revoke")}
+                  </Button>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </DataTable>
+    </div>
   );
 }

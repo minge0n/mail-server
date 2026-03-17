@@ -1,24 +1,21 @@
-import {
-  Alert,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Code,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Select,
-  Text,
-  VStack,
-} from "@chakra-ui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AlertCircle } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { type SimulateRbacResult, useSimulateRbac } from "@/api/hooks/useRbac";
 import { useUsers } from "@/api/hooks/useUsers";
-import { semanticTokens } from "@/styles/themes.css";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const ALL_ACTIONS = [
   "users:create",
@@ -70,149 +67,133 @@ export default function RbacSimulator() {
   };
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("rbacSimulator.title")}
-      </Heading>
+    <div>
+      <h1 className="mb-6 text-2xl font-semibold">{t("rbacSimulator.title")}</h1>
 
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        p={6}
-        borderRadius="lg"
-        boxShadow="sm"
-        mb={6}
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
-        <VStack spacing={4} align="stretch" maxW="500px">
-          <FormControl isRequired>
-            <FormLabel>{t("rbacSimulator.user")}</FormLabel>
-            <Select
-              placeholder={t("rbacSimulator.selectUser")}
-              value={userId}
-              onChange={(e) => setUserId(e.target.value)}
-            >
-              {usersData?.items.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.username} ({user.email})
-                </option>
-              ))}
+      <div className="mb-6 border border-border p-6">
+        <div className="flex max-w-[500px] flex-col gap-4">
+          <div className="space-y-1.5">
+            <Label>{t("rbacSimulator.user")}</Label>
+            <Select value={userId || "__none__"} onValueChange={(val) => setUserId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("rbacSimulator.selectUser"), ...Object.fromEntries(usersData?.items.map((user) => [user.id, `${user.username} (${user.email})`]) ?? []) }}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={t("rbacSimulator.selectUser")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t("rbacSimulator.selectUser")}</SelectItem>
+                {usersData?.items.map((user) => (
+                  <SelectItem key={user.id} value={user.id}>
+                    {user.username} ({user.email})
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-          </FormControl>
+          </div>
 
-          <FormControl isRequired>
-            <FormLabel>{t("rbacSimulator.action")}</FormLabel>
-            <Select
-              placeholder={t("rbacSimulator.selectAction")}
-              value={action}
-              onChange={(e) => setAction(e.target.value)}
-            >
-              {ALL_ACTIONS.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
+          <div className="space-y-1.5">
+            <Label>{t("rbacSimulator.action")}</Label>
+            <Select value={action || "__none__"} onValueChange={(val) => setAction(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("rbacSimulator.selectAction"), ...Object.fromEntries(ALL_ACTIONS.map((a) => [a, a])) }}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder={t("rbacSimulator.selectAction")} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t("rbacSimulator.selectAction")}</SelectItem>
+                {ALL_ACTIONS.map((a) => (
+                  <SelectItem key={a} value={a}>
+                    {a}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
-          </FormControl>
+          </div>
 
-          <FormControl isRequired>
-            <FormLabel>{t("rbacSimulator.resource")}</FormLabel>
+          <div className="space-y-1.5">
+            <Label>{t("rbacSimulator.resource")}</Label>
             <Input
               value={resource}
               onChange={(e) => setResource(e.target.value)}
-              placeholder="*, mailbox:info@example.com, domain:example.com"
+              placeholder={t("common.resourceExample")}
             />
-          </FormControl>
+          </div>
 
           <Button
-            colorScheme="brand"
             onClick={handleSimulate}
-            isLoading={simulate.isPending}
-            isDisabled={!userId || !action}
-            alignSelf="flex-start"
+            disabled={!userId || !action || simulate.isPending}
+            className="self-start"
           >
+            {simulate.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("rbacSimulator.simulate")}
           </Button>
-        </VStack>
-      </Box>
+        </div>
+      </div>
 
       {/* Result Display */}
       {result && (
-        <Box
-          bg={
+        <div
+          className={`border p-6 ${
             result.allowed
-              ? semanticTokens.color.bg.successSubtle
-              : semanticTokens.color.bg.dangerSubtle
-          }
-          p={6}
-          borderRadius="lg"
-          borderWidth="2px"
-          borderColor={
-            result.allowed
-              ? semanticTokens.color.border.success
-              : semanticTokens.color.border.danger
-          }
+              ? "border-emerald-500/20 bg-emerald-500/5"
+              : "border-red-500/20 bg-red-500/5"
+          }`}
         >
-          <HStack mb={4}>
-            <Badge colorScheme={result.allowed ? "green" : "red"} fontSize="lg" px={3} py={1}>
+          <div className="mb-4">
+            <Badge
+              variant="outline"
+              className={`px-3 py-1 text-base ${
+                result.allowed ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "border-red-600/30 bg-red-500/10 text-red-600"
+              }`}
+            >
               {result.allowed ? t("rbacSimulator.allowed") : t("rbacSimulator.denied")}
             </Badge>
-          </HStack>
+          </div>
 
-          <VStack align="stretch" spacing={3}>
-            <HStack>
-              <Text fontWeight="semibold" minW="120px">
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center gap-2">
+              <span className="min-w-[120px] font-semibold">
                 {t("rbacSimulator.reason")}:
-              </Text>
-              <Text>{result.reason}</Text>
-            </HStack>
+              </span>
+              <span>{result.reason}</span>
+            </div>
 
             {result.matched_role && (
-              <HStack>
-                <Text fontWeight="semibold" minW="120px">
+              <div className="flex items-center gap-2">
+                <span className="min-w-[120px] font-semibold">
                   {t("rbacSimulator.matchedRole")}:
-                </Text>
-                <Badge colorScheme="blue">{result.matched_role}</Badge>
-              </HStack>
+                </span>
+                <Badge variant="secondary">{result.matched_role}</Badge>
+              </div>
             )}
 
             {result.matched_policy && (
-              <HStack>
-                <Text fontWeight="semibold" minW="120px">
+              <div className="flex items-center gap-2">
+                <span className="min-w-[120px] font-semibold">
                   {t("rbacSimulator.matchedPolicy")}:
-                </Text>
-                <Badge colorScheme="purple">{result.matched_policy}</Badge>
-              </HStack>
+                </span>
+                <Badge variant="secondary">{result.matched_policy}</Badge>
+              </div>
             )}
 
             {result.matched_statement && (
-              <Box>
-                <Text fontWeight="semibold" mb={2}>
+              <div>
+                <span className="mb-2 block font-semibold">
                   {t("rbacSimulator.matchedStatement")}:
-                </Text>
-                <Box
-                  p={3}
-                  bg={semanticTokens.color.bg.surface}
-                  borderRadius="md"
-                  borderWidth="1px"
-                  borderColor={semanticTokens.color.border.subtle}
-                >
-                  <Code display="block" whiteSpace="pre" p={2} fontSize="sm">
+                </span>
+                <div className="border border-border p-3">
+                  <code className="block whitespace-pre p-2 text-sm font-mono">
                     {JSON.stringify(result.matched_statement, null, 2)}
-                  </Code>
-                </Box>
-              </Box>
+                  </code>
+                </div>
+              </div>
             )}
-          </VStack>
-        </Box>
+          </div>
+        </div>
       )}
 
       {simulate.isError && (
-        <Alert status="error" borderRadius="md" mt={4}>
-          <AlertIcon />
-          {t("common.error")}
+        <Alert variant="destructive" className="mt-4">
+          <AlertCircle className="h-4 w-4" />
+          <AlertDescription>{t("common.error")}</AlertDescription>
         </Alert>
       )}
-    </Box>
+    </div>
   );
 }

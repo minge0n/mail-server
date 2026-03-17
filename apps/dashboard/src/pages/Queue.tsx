@@ -1,34 +1,7 @@
-import {
-  Badge,
-  Box,
-  Button,
-  Center,
-  Heading,
-  HStack,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Select,
-  SimpleGrid,
-  Spinner,
-  Stat,
-  StatLabel,
-  StatNumber,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
-  useToast,
-} from "@chakra-ui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   useDeleteMessage,
   useFlushQueue,
@@ -36,19 +9,41 @@ import {
   useQueueStats,
   useRetryMessage,
 } from "@/api/hooks/useQueue";
-import { semanticTokens } from "@/styles/themes.css";
+import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 const statusColorMap: Record<string, string> = {
-  pending: "yellow",
-  sending: "blue",
-  deferred: "orange",
-  failed: "red",
-  sent: "green",
+  pending: "border-amber-600/30 bg-amber-500/10 text-amber-600",
+  sending: "border-blue-600/30 bg-blue-500/10 text-blue-600",
+  deferred: "border-amber-600/30 bg-amber-500/10 text-amber-600",
+  failed: "border-red-600/30 bg-red-500/10 text-red-600",
+  sent: "border-emerald-600/30 bg-emerald-500/10 text-emerald-600",
 };
 
 export default function Queue() {
   const { t } = useTranslation();
-  const toast = useToast();
 
   const { data: stats, isLoading: statsLoading } = useQueueStats();
   const [page, setPage] = useState(1);
@@ -63,19 +58,15 @@ export default function Queue() {
   const deleteMessage = useDeleteMessage();
   const flushQueue = useFlushQueue();
 
-  const { isOpen: isFlushOpen, onOpen: onFlushOpen, onClose: onFlushClose } = useDisclosure();
+  const [isFlushOpen, setIsFlushOpen] = useState(false);
 
   const handleRetry = (id: string) => {
     retryMessage.mutate(id, {
       onSuccess: () => {
-        toast({
-          title: t("queue.retrySuccess"),
-          status: "success",
-          duration: 3000,
-        });
+        toast.success(t("queue.retrySuccess"));
       },
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
@@ -83,11 +74,7 @@ export default function Queue() {
   const handleDelete = (id: string) => {
     deleteMessage.mutate(id, {
       onSuccess: () => {
-        toast({
-          title: t("queue.deleteSuccess"),
-          status: "success",
-          duration: 3000,
-        });
+        toast.success(t("queue.deleteSuccess"));
       },
     });
   };
@@ -95,199 +82,195 @@ export default function Queue() {
   const handleFlush = () => {
     flushQueue.mutate(undefined, {
       onSuccess: () => {
-        toast({
-          title: t("queue.flushSuccess"),
-          status: "success",
-          duration: 3000,
-        });
-        onFlushClose();
+        toast.success(t("queue.flushSuccess"));
+        setIsFlushOpen(false);
       },
       onError: () => {
-        toast({ title: t("common.error"), status: "error", duration: 3000 });
+        toast.error(t("common.error"));
       },
     });
   };
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={6}>
-        <Heading size="lg">{t("queue.title")}</Heading>
-        <Button colorScheme="orange" variant="outline" onClick={onFlushOpen}>
+    <div>
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 className="text-xl font-bold">{t("queue.title")}</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          className=""
+          onClick={() => setIsFlushOpen(true)}
+        >
           {t("queue.flushDeferred")}
         </Button>
-      </HStack>
+      </div>
 
       {/* Stats Cards */}
       {statsLoading ? (
-        <Center py={6}>
-          <Spinner />
-        </Center>
+        <div className="flex items-center justify-center py-6">
+          <Loader2 className="h-6 w-6 animate-spin" />
+        </div>
       ) : stats ? (
-        <SimpleGrid columns={{ base: 2, md: 5 }} spacing={4} mb={6}>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
           {(Object.entries(stats) as Array<[string, number]>).map(([key, value]) => (
-            <Box
+            <div
               key={key}
-              bg={semanticTokens.color.bg.surface}
-              p={4}
-              borderRadius="lg"
-              boxShadow="sm"
-              borderWidth="1px"
-              borderColor={semanticTokens.color.border.subtle}
+              className="border border-border p-4"
             >
-              <Stat>
-                <StatLabel textTransform="capitalize">{t(`queue.${key}`)}</StatLabel>
-                <StatNumber>
-                  <Badge colorScheme={statusColorMap[key] ?? "gray"} fontSize="xl" px={3} py={1}>
+              <div>
+                <p className="text-sm text-muted-foreground capitalize">{t(`queue.${key}`)}</p>
+                <div className="mt-1">
+                  <Badge variant="outline" className={`${statusColorMap[key] ?? "text-muted-foreground"} text-xl px-3 py-1`}>
                     {value}
                   </Badge>
-                </StatNumber>
-              </Stat>
-            </Box>
+                </div>
+              </div>
+            </div>
           ))}
-        </SimpleGrid>
+        </div>
       ) : null}
 
       {/* Filters */}
-      <HStack mb={4}>
-        <Select
-          placeholder={t("queue.allStatuses")}
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          maxW="200px"
-        >
-          <option value="pending">{t("queue.pending")}</option>
-          <option value="sending">{t("queue.sending")}</option>
-          <option value="deferred">{t("queue.deferred")}</option>
-          <option value="failed">{t("queue.failed")}</option>
-          <option value="sent">{t("queue.sent")}</option>
+      <div className="flex items-center mb-4">
+        <Select value={statusFilter || "__all__"} onValueChange={(val) => { setStatusFilter(val === "__all__" || val === null ? "" : val); setPage(1); }} items={{ __all__: t("queue.allStatuses"), pending: t("queue.pending"), sending: t("queue.sending"), deferred: t("queue.deferred"), failed: t("queue.failed"), sent: t("queue.sent") }}>
+          <SelectTrigger className="max-w-[200px]">
+            <SelectValue placeholder={t("queue.allStatuses")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__all__">{t("queue.allStatuses")}</SelectItem>
+            <SelectItem value="pending">{t("queue.pending")}</SelectItem>
+            <SelectItem value="sending">{t("queue.sending")}</SelectItem>
+            <SelectItem value="deferred">{t("queue.deferred")}</SelectItem>
+            <SelectItem value="failed">{t("queue.failed")}</SelectItem>
+            <SelectItem value="sent">{t("queue.sent")}</SelectItem>
+          </SelectContent>
         </Select>
-      </HStack>
+      </div>
 
       {/* Messages Table */}
       {messagesLoading ? (
-        <Center py={10}>
-          <Spinner size="xl" />
-        </Center>
+        <div className="flex items-center justify-center py-10">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
       ) : (
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          borderRadius="lg"
-          boxShadow="sm"
-          overflowX="auto"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
+        <div className="border border-border overflow-x-auto">
           <Table>
-            <Thead>
-              <Tr>
-                <Th>{t("queue.sender")}</Th>
-                <Th>{t("queue.recipient")}</Th>
-                <Th>{t("queue.subject")}</Th>
-                <Th>{t("queue.status")}</Th>
-                <Th>{t("queue.retries")}</Th>
-                <Th>{t("queue.createdAt")}</Th>
-                <Th>{t("queue.actions")}</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("queue.sender")}</TableHead>
+                <TableHead>{t("queue.recipient")}</TableHead>
+                <TableHead>{t("queue.subject")}</TableHead>
+                <TableHead>{t("queue.status")}</TableHead>
+                <TableHead>{t("queue.retries")}</TableHead>
+                <TableHead>{t("queue.createdAt")}</TableHead>
+                <TableHead>{t("queue.actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {messages?.items.length === 0 && (
-                <Tr>
-                  <Td colSpan={7} textAlign="center" color={semanticTokens.color.text.muted}>
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center text-muted-foreground">
                     {t("queue.noMessages")}
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               )}
               {messages?.items.map((msg) => (
-                <Tr key={msg.id}>
-                  <Td fontSize="sm">{msg.sender}</Td>
-                  <Td fontSize="sm">{msg.recipient}</Td>
-                  <Td fontSize="sm" maxW="200px" isTruncated>
+                <TableRow key={msg.id}>
+                  <TableCell className="text-sm">{msg.sender}</TableCell>
+                  <TableCell className="text-sm">{msg.recipient}</TableCell>
+                  <TableCell className="text-sm max-w-[200px] truncate">
                     {msg.subject}
-                  </Td>
-                  <Td>
-                    <Badge colorScheme={statusColorMap[msg.status] ?? "gray"}>
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className={statusColorMap[msg.status] ?? "text-muted-foreground"}>
                       {t(`queue.${msg.status}`)}
                     </Badge>
-                  </Td>
-                  <Td>{msg.retry_count}</Td>
-                  <Td fontSize="sm">{new Date(msg.created_at).toLocaleString()}</Td>
-                  <Td>
-                    <HStack spacing={1}>
+                  </TableCell>
+                  <TableCell>{msg.retry_count}</TableCell>
+                  <TableCell className="text-sm">{new Date(msg.created_at).toLocaleString()}</TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-1">
                       {(msg.status === "deferred" || msg.status === "failed") && (
                         <Button
-                          size="xs"
-                          colorScheme="blue"
                           variant="outline"
+                          size="sm"
+                          className=""
                           onClick={() => handleRetry(msg.id)}
-                          isLoading={retryMessage.isPending}
+                          disabled={retryMessage.isPending}
                         >
+                          {retryMessage.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           {t("queue.retry")}
                         </Button>
                       )}
                       {msg.status !== "sent" && (
                         <Button
-                          size="xs"
-                          colorScheme="red"
                           variant="outline"
+                          size="sm"
+                          className=""
                           onClick={() => handleDelete(msg.id)}
-                          isLoading={deleteMessage.isPending}
+                          disabled={deleteMessage.isPending}
                         >
+                          {deleteMessage.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                           {t("common.delete")}
                         </Button>
                       )}
-                    </HStack>
-                  </Td>
-                </Tr>
+                    </div>
+                  </TableCell>
+                </TableRow>
               ))}
-            </Tbody>
+            </TableBody>
           </Table>
-        </Box>
+        </div>
       )}
 
       {/* Pagination */}
       {messages && messages.total_pages > 1 && (
-        <HStack justify="center" mt={4} spacing={2}>
+        <div className="flex items-center justify-center gap-2 mt-4">
           <Button
+            variant="outline"
             size="sm"
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            isDisabled={page <= 1}
+            disabled={page <= 1}
           >
             {t("common.prev")}
           </Button>
-          <Text fontSize="sm">
+          <span className="text-sm">
             {page} / {messages.total_pages}
-          </Text>
+          </span>
           <Button
+            variant="outline"
             size="sm"
             onClick={() => setPage((p) => Math.min(messages.total_pages, p + 1))}
-            isDisabled={page >= messages.total_pages}
+            disabled={page >= messages.total_pages}
           >
             {t("common.next")}
           </Button>
-        </HStack>
+        </div>
       )}
 
-      {/* Flush Confirmation */}
-      <Modal isOpen={isFlushOpen} onClose={onFlushClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("queue.flushDeferred")}</ModalHeader>
-          <ModalBody>
-            <Text>{t("queue.flushConfirm")}</Text>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onFlushClose}>
+      {/* Flush Confirmation Dialog */}
+      <Dialog open={isFlushOpen} onOpenChange={setIsFlushOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("queue.flushDeferred")}</DialogTitle>
+          </DialogHeader>
+          <p>{t("queue.flushConfirm")}</p>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsFlushOpen(false)}>
               {t("common.cancel")}
             </Button>
-            <Button colorScheme="orange" onClick={handleFlush} isLoading={flushQueue.isPending}>
+            <Button
+              size="sm"
+              className=""
+              onClick={handleFlush}
+              disabled={flushQueue.isPending}
+            >
+              {flushQueue.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("queue.flushDeferred")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

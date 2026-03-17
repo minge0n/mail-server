@@ -9,7 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -20,6 +20,8 @@ from admin_api.deps import (
     require_mailbox_access,
 )
 from mail_common.models.mailbox import Mailbox
+from mail_common.models.message import ImapFolder, ImapFolderMessage, Message, MessageDirection
+from mail_common.models.queue import OutboundMessage
 from mail_common.models.rbac import UserRole
 from mail_common.models.user import User
 from mail_common.schemas.mailbox import MailboxCapabilities, PortalMailboxResponse
@@ -57,6 +59,51 @@ class UpdateProfilePayload(BaseModel):
 
     username: str | None = None
     preferred_language: str | None = None
+
+
+class HistoryEntryResponse(BaseModel):
+    """Portal mailbox history row."""
+
+    id: str
+    from_: str | None = None
+    to: str | None = None
+    subject: str
+    date: str
+    size: int
+    flags: list[str]
+    delivery_status: str | None = None
+
+    model_config = {"populate_by_name": True}
+
+
+class PaginatedHistoryResponse(BaseModel):
+    """Paginated portal history response."""
+
+    items: list[HistoryEntryResponse]
+    total: int
+    page: int
+    page_size: int
+
+
+class DeliveryLogEntryResponse(BaseModel):
+    """Portal mailbox delivery log row."""
+
+    id: str
+    recipient: str
+    status: str
+    error_message: str | None = None
+    retry_count: int
+    last_attempt: str | None = None
+    created_at: str
+
+
+class PaginatedDeliveryLogResponse(BaseModel):
+    """Paginated delivery log response."""
+
+    items: list[DeliveryLogEntryResponse]
+    total: int
+    page: int
+    page_size: int
 
 
 def _normalize_scope_mailbox_pattern(pattern: str) -> str:
@@ -227,33 +274,238 @@ async def list_my_mailboxes(
     return response_items
 
 
-@router.get("/mailboxes/{mailbox_id}/history/inbox")
+@router.get("/mailboxes/{mailbox_id}/history/inbox", response_model=PaginatedHistoryResponse)
 async def get_mailbox_inbox_history(
+    page: int = 1,
+    page_size: int = 20,
     access: dict[str, Any] = Depends(require_mailbox_access("mail:history:read")),
-) -> list[dict[str, Any]]:
-    """Stub endpoint for mailbox inbox history."""
-    return []
+    session: AsyncSession = Depends(get_session),
+) -> PaginatedHistoryResponse:
+    """Return paginated inbox history for a mailbox.
+
+    Queries inbound messages delivered to the mailbox's INBOX folder,
+    ordered by most recent first.
+    """
+    mailbox: Mailbox = access["mailbox"]
+
+    # Find the INBOX folder for this mailbox
+    folder_result = await session.execute(
+        select(ImapFolder).where(
+            ImapFolder.mailbox_id == mailbox.id,
+            ImapFolder.name == "INBOX",
+        )
+    )
+    inbox_folder = folder_result.scalar_one_or_none()
+    if inbox_folder is None:
+        return PaginatedHistoryResponse(items=[], total=0, page=page, page_size=page_size)
+
+    # Count total
+    count_stmt = (
+        select(func.count())
+        .select_from(ImapFolderMessage)
+        .where(ImapFolderMessage.folder_id == inbox_folder.id)
+    )
+    total = (await session.execute(count_stmt)).scalar_one()
+
+    # Fetch page
+    offset = (page - 1) * page_size
+    stmt = (
+        select(ImapFolderMessage, Message)
+        .join(Message, ImapFolderMessage.message_id == Message.id)
+        .where(ImapFolderMessage.folder_id == inbox_folder.id)
+        .order_by(ImapFolderMessage.internal_date.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    rows = (await session.execute(stmt)).all()
+
+    items = [
+        HistoryEntryResponse(
+            id=str(ifm.id),
+            from_=msg.sender,
+            to=_first_recipient(msg.recipients),
+            subject=msg.subject or "",
+            date=ifm.internal_date.isoformat(),
+            size=msg.size,
+            flags=ifm.flags or [],
+        )
+        for ifm, msg in rows
+    ]
+
+    return PaginatedHistoryResponse(items=items, total=total, page=page, page_size=page_size)
 
 
-@router.get("/mailboxes/{mailbox_id}/history/sent")
+@router.get("/mailboxes/{mailbox_id}/history/sent", response_model=PaginatedHistoryResponse)
 async def get_mailbox_sent_history(
+    page: int = 1,
+    page_size: int = 20,
     access: dict[str, Any] = Depends(require_mailbox_access("mail:history:read")),
-) -> list[dict[str, Any]]:
-    """Stub endpoint for mailbox sent history."""
-    return []
+    session: AsyncSession = Depends(get_session),
+) -> PaginatedHistoryResponse:
+    """Return paginated sent history for a mailbox.
+
+    Queries outbound messages from the mailbox's Sent folder,
+    with delivery status from the outbound queue.
+    """
+    mailbox: Mailbox = access["mailbox"]
+
+    # Find the Sent folder for this mailbox
+    folder_result = await session.execute(
+        select(ImapFolder).where(
+            ImapFolder.mailbox_id == mailbox.id,
+            ImapFolder.name == "Sent",
+        )
+    )
+    sent_folder = folder_result.scalar_one_or_none()
+    if sent_folder is None:
+        return PaginatedHistoryResponse(items=[], total=0, page=page, page_size=page_size)
+
+    # Count total
+    count_stmt = (
+        select(func.count())
+        .select_from(ImapFolderMessage)
+        .where(ImapFolderMessage.folder_id == sent_folder.id)
+    )
+    total = (await session.execute(count_stmt)).scalar_one()
+
+    # Fetch page with optional outbound status
+    offset = (page - 1) * page_size
+    stmt = (
+        select(ImapFolderMessage, Message, OutboundMessage.status)
+        .join(Message, ImapFolderMessage.message_id == Message.id)
+        .outerjoin(OutboundMessage, OutboundMessage.message_id == Message.id)
+        .where(ImapFolderMessage.folder_id == sent_folder.id)
+        .order_by(ImapFolderMessage.internal_date.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    rows = (await session.execute(stmt)).all()
+
+    items = [
+        HistoryEntryResponse(
+            id=str(ifm.id),
+            from_=msg.sender,
+            to=_first_recipient(msg.recipients),
+            subject=msg.subject or "",
+            date=ifm.internal_date.isoformat(),
+            size=msg.size,
+            flags=ifm.flags or [],
+            delivery_status=ob_status.value if ob_status else None,
+        )
+        for ifm, msg, ob_status in rows
+    ]
+
+    return PaginatedHistoryResponse(items=items, total=total, page=page, page_size=page_size)
 
 
-@router.get("/mailboxes/{mailbox_id}/delivery-log")
+@router.get("/mailboxes/{mailbox_id}/delivery-log", response_model=PaginatedDeliveryLogResponse)
 async def get_mailbox_delivery_log(
+    page: int = 1,
+    page_size: int = 20,
     access: dict[str, Any] = Depends(require_mailbox_access("mail:delivery-log:read")),
-) -> list[dict[str, Any]]:
-    """Stub endpoint for mailbox delivery log."""
-    return []
+    session: AsyncSession = Depends(get_session),
+) -> PaginatedDeliveryLogResponse:
+    """Return paginated delivery log for outbound messages from a mailbox.
+
+    Shows delivery attempts, statuses, errors, and retry counts for
+    messages sent from the mailbox address.
+    """
+    mailbox: Mailbox = access["mailbox"]
+
+    # Count total outbound messages from this mailbox address
+    count_stmt = (
+        select(func.count())
+        .select_from(OutboundMessage)
+        .where(OutboundMessage.sender == mailbox.address)
+    )
+    total = (await session.execute(count_stmt)).scalar_one()
+
+    # Fetch page
+    offset = (page - 1) * page_size
+    stmt = (
+        select(OutboundMessage)
+        .where(OutboundMessage.sender == mailbox.address)
+        .order_by(OutboundMessage.created_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    result = await session.execute(stmt)
+    outbound_msgs = list(result.scalars().all())
+
+    items = [
+        DeliveryLogEntryResponse(
+            id=str(om.id),
+            recipient=om.recipient,
+            status=om.status.value,
+            error_message=om.last_error,
+            retry_count=om.retry_count,
+            last_attempt=om.next_retry_at.isoformat() if om.next_retry_at else None,
+            created_at=om.created_at.isoformat(),
+        )
+        for om in outbound_msgs
+    ]
+
+    return PaginatedDeliveryLogResponse(items=items, total=total, page=page, page_size=page_size)
 
 
 @router.get("/mailboxes/{mailbox_id}/audit")
 async def get_mailbox_audit_log(
+    page: int = 1,
+    page_size: int = 50,
     access: dict[str, Any] = Depends(require_mailbox_access("mail:audit:read")),
+    session: AsyncSession = Depends(get_session),
 ) -> list[dict[str, Any]]:
-    """Stub endpoint for mailbox audit log."""
-    return []
+    """Return audit log entries for a mailbox.
+
+    Tracks config changes that affected this mailbox's domain,
+    sourced from the ConfigHistory table joined with ServerConfig
+    for namespace/key context.
+    """
+    from mail_common.models.config import ConfigHistory, ServerConfig
+
+    mailbox: Mailbox = access["mailbox"]
+    domain_name = mailbox.address.rsplit("@", 1)[-1] if "@" in mailbox.address else ""
+
+    # Join ConfigHistory with ServerConfig to get namespace/key
+    offset = (page - 1) * page_size
+    stmt = (
+        select(ConfigHistory, ServerConfig.namespace, ServerConfig.key)
+        .join(ServerConfig, ConfigHistory.config_id == ServerConfig.id)
+        .where(
+            ServerConfig.namespace.in_(["domain", "mailbox", "system"]),
+        )
+        .order_by(ConfigHistory.changed_at.desc())
+        .offset(offset)
+        .limit(page_size)
+    )
+    result = await session.execute(stmt)
+    rows = result.all()
+
+    # Filter to entries relevant to this mailbox or domain
+    audit_items: list[dict[str, Any]] = []
+    for entry, namespace, key in rows:
+        config_key = key or ""
+        if domain_name in config_key or mailbox.address in config_key or namespace == "system":
+            audit_items.append(
+                {
+                    "id": str(entry.id),
+                    "namespace": namespace,
+                    "key": config_key,
+                    "old_value": entry.old_value,
+                    "new_value": entry.new_value,
+                    "changed_by": str(entry.changed_by) if entry.changed_by else None,
+                    "changed_at": entry.changed_at.isoformat(),
+                }
+            )
+
+    return audit_items
+
+
+def _first_recipient(recipients: list[dict] | None) -> str:
+    """Extract the first recipient address from the recipients JSON list."""
+    if not recipients:
+        return ""
+    first = recipients[0]
+    if isinstance(first, dict):
+        return first.get("address", "")
+    return str(first)

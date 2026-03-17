@@ -1,35 +1,7 @@
-import {
-  Badge,
-  Box,
-  Button,
-  Center,
-  Code,
-  Divider,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Select,
-  Spinner,
-  Table,
-  Tbody,
-  Td,
-  Text,
-  Th,
-  Thead,
-  Tr,
-  useDisclosure,
-  useToast,
-} from "@chakra-ui/react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
+import { toast } from "sonner";
 import {
   useAliases,
   useCreateAlias,
@@ -37,11 +9,36 @@ import {
   useResolveAlias,
 } from "@/api/hooks/useAliases";
 import { useMailboxes } from "@/api/hooks/useMailboxes";
-import { semanticTokens } from "@/styles/themes.css";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 export default function Aliases() {
   const { t } = useTranslation();
-  const toast = useToast();
 
   const { data: mailboxData } = useMailboxes({ page_size: 100 });
   const [selectedMailboxId, setSelectedMailboxId] = useState("");
@@ -50,7 +47,7 @@ export default function Aliases() {
   const createAlias = useCreateAlias();
   const deleteAlias = useDeleteAlias();
 
-  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [isOpen, setIsOpen] = useState(false);
   const [newAliasAddress, setNewAliasAddress] = useState("");
 
   // Resolve
@@ -64,16 +61,12 @@ export default function Aliases() {
       { mailboxId: selectedMailboxId, address: newAliasAddress },
       {
         onSuccess: () => {
-          toast({
-            title: t("aliases.created"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("aliases.created"));
           setNewAliasAddress("");
-          onClose();
+          setIsOpen(false);
         },
         onError: () => {
-          toast({ title: t("common.error"), status: "error", duration: 3000 });
+          toast.error(t("common.error"));
         },
       },
     );
@@ -85,11 +78,7 @@ export default function Aliases() {
       { mailboxId: selectedMailboxId, aliasId },
       {
         onSuccess: () => {
-          toast({
-            title: t("aliases.deleted"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("aliases.deleted"));
         },
       },
     );
@@ -100,196 +89,170 @@ export default function Aliases() {
   };
 
   return (
-    <Box>
-      <Heading size="lg" mb={6}>
-        {t("aliases.title")}
-      </Heading>
+    <div>
+      <h1 className="mb-6 text-2xl font-semibold">{t("aliases.title")}</h1>
 
       {/* Address Resolution */}
-      <Box
-        bg={semanticTokens.color.bg.surface}
-        p={6}
-        borderRadius="lg"
-        boxShadow="sm"
-        mb={6}
-        borderWidth="1px"
-        borderColor={semanticTokens.color.border.subtle}
-      >
-        <Heading size="sm" mb={3}>
-          {t("aliases.resolve")}
-        </Heading>
-        <HStack>
+      <div className="mb-6 border border-border p-5">
+        <h3 className="mb-3 text-sm font-semibold">{t("aliases.resolve")}</h3>
+        <div className="flex items-center gap-2">
           <Input
             placeholder={t("aliases.resolvePlaceholder")}
             value={resolveInput}
             onChange={(e) => setResolveInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleResolve()}
-            maxW="400px"
+            className="max-w-[400px]"
           />
           <Button
-            onClick={handleResolve}
-            isLoading={resolving}
-            colorScheme="brand"
             variant="outline"
+            size="sm"
+            onClick={handleResolve}
+            disabled={resolving}
           >
+            {resolving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             {t("aliases.resolveBtn")}
           </Button>
-        </HStack>
+        </div>
         {resolveResult && (
-          <Box
-            mt={3}
-            p={3}
-            bg={semanticTokens.color.bg.successSubtle}
-            borderRadius="md"
-            borderWidth="1px"
-            borderColor={semanticTokens.color.border.success}
-          >
-            <Text fontSize="sm">
-              <Code>{resolveResult.alias_address}</Code> →{" "}
-              <Code>{resolveResult.resolved_mailbox}</Code>
-            </Text>
-          </Box>
+          <div className="mt-3 border border-emerald-500/20 bg-emerald-500/5 p-3">
+            <p className="text-sm">
+              <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">
+                {resolveResult.alias_address}
+              </code>{" "}
+              →{" "}
+              <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">
+                {resolveResult.resolved_mailbox}
+              </code>
+            </p>
+          </div>
         )}
         {resolveQuery && !resolving && !resolveResult && (
-          <Box
-            mt={3}
-            p={3}
-            bg={semanticTokens.color.bg.dangerSubtle}
-            borderRadius="md"
-            borderWidth="1px"
-            borderColor={semanticTokens.color.border.danger}
-          >
-            <Text fontSize="sm" color={semanticTokens.color.text.danger}>
-              {t("aliases.notFound")}
-            </Text>
-          </Box>
+          <div className="mt-3 border border-red-500/20 bg-red-500/5 p-3">
+            <p className="text-sm text-red-600">{t("aliases.notFound")}</p>
+          </div>
         )}
-      </Box>
+      </div>
 
-      <Divider mb={6} />
+      <Separator className="mb-6" />
 
       {/* Mailbox selector */}
-      <HStack mb={4} justify="space-between">
-        <Select
-          placeholder={t("aliases.selectMailbox")}
-          value={selectedMailboxId}
-          onChange={(e) => setSelectedMailboxId(e.target.value)}
-          maxW="400px"
-        >
-          {mailboxData?.items.map((mb) => (
-            <option key={mb.id} value={mb.id}>
-              {mb.address}
-            </option>
-          ))}
+      <div className="mb-4 flex items-center justify-between">
+        <Select value={selectedMailboxId || "__none__"} onValueChange={(val) => setSelectedMailboxId(val === "__none__" || val === null ? "" : val)} items={{ __none__: t("aliases.selectMailbox"), ...Object.fromEntries(mailboxData?.items.map((mb) => [mb.id, mb.address]) ?? []) }}>
+          <SelectTrigger className="max-w-[400px]">
+            <SelectValue placeholder={t("aliases.selectMailbox")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">{t("aliases.selectMailbox")}</SelectItem>
+            {mailboxData?.items.map((mb) => (
+              <SelectItem key={mb.id} value={mb.id}>
+                {mb.address}
+              </SelectItem>
+            ))}
+          </SelectContent>
         </Select>
         {selectedMailboxId && (
-          <Button colorScheme="brand" onClick={onOpen}>
+          <Button size="sm" onClick={() => setIsOpen(true)}>
             {t("aliases.create")}
           </Button>
         )}
-      </HStack>
+      </div>
 
       {/* Alias list */}
       {!selectedMailboxId ? (
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          p={8}
-          borderRadius="lg"
-          textAlign="center"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
-          <Text color={semanticTokens.color.text.muted}>{t("aliases.selectMailboxHint")}</Text>
-        </Box>
+        <div className="border border-border p-8 text-center">
+          <p className="text-muted-foreground">{t("aliases.selectMailboxHint")}</p>
+        </div>
       ) : isLoading ? (
-        <Center py={10}>
-          <Spinner size="xl" />
-        </Center>
+        <div className="flex items-center justify-center py-10">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
       ) : (
-        <Box
-          bg={semanticTokens.color.bg.surface}
-          borderRadius="lg"
-          boxShadow="sm"
-          overflowX="auto"
-          borderWidth="1px"
-          borderColor={semanticTokens.color.border.subtle}
-        >
+        <div className="overflow-x-auto border border-border">
           <Table>
-            <Thead>
-              <Tr>
-                <Th>{t("aliases.address")}</Th>
-                <Th>{t("aliases.targetMailbox")}</Th>
-                <Th>{t("aliases.status")}</Th>
-                <Th>{t("aliases.createdAt")}</Th>
-                <Th>{t("aliases.actions")}</Th>
-              </Tr>
-            </Thead>
-            <Tbody>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("aliases.address")}</TableHead>
+                <TableHead>{t("aliases.targetMailbox")}</TableHead>
+                <TableHead>{t("aliases.status")}</TableHead>
+                <TableHead>{t("aliases.createdAt")}</TableHead>
+                <TableHead>{t("aliases.actions")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {aliases?.length === 0 && (
-                <Tr>
-                  <Td colSpan={5} textAlign="center" color={semanticTokens.color.text.muted}>
+                <TableRow>
+                  <TableCell colSpan={5} className="text-center text-muted-foreground">
                     {t("aliases.noAliases")}
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               )}
               {aliases?.map((alias) => (
-                <Tr key={alias.id}>
-                  <Td fontWeight="medium">{alias.address}</Td>
-                  <Td>{alias.mailbox_address}</Td>
-                  <Td>
-                    <Badge colorScheme={alias.is_active ? "green" : "gray"}>
+                <TableRow key={alias.id}>
+                  <TableCell className="font-medium">{alias.address}</TableCell>
+                  <TableCell>{alias.mailbox_address}</TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      className={
+                        alias.is_active
+                          ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600"
+                          : "text-muted-foreground"
+                      }
+                    >
                       {alias.is_active ? t("aliases.active") : t("aliases.inactive")}
                     </Badge>
-                  </Td>
-                  <Td>{new Date(alias.created_at).toLocaleDateString()}</Td>
-                  <Td>
+                  </TableCell>
+                  <TableCell>{new Date(alias.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell>
                     <Button
-                      size="xs"
-                      colorScheme="red"
                       variant="outline"
+                      size="sm"
+                      className="text-destructive"
                       onClick={() => handleDelete(alias.id)}
-                      isLoading={deleteAlias.isPending}
+                      disabled={deleteAlias.isPending}
                     >
+                      {deleteAlias.isPending && (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      )}
                       {t("common.delete")}
                     </Button>
-                  </Td>
-                </Tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </Tbody>
+            </TableBody>
           </Table>
-        </Box>
+        </div>
       )}
 
       {/* Create Alias Modal */}
-      <Modal isOpen={isOpen} onClose={onClose} isCentered>
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("aliases.create")}</ModalHeader>
-          <ModalBody>
-            <FormControl isRequired>
-              <FormLabel>{t("aliases.address")}</FormLabel>
-              <Input
-                value={newAliasAddress}
-                onChange={(e) => setNewAliasAddress(e.target.value)}
-                placeholder="alias@example.com"
-              />
-            </FormControl>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={3} onClick={onClose}>
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("aliases.create")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label>{t("aliases.address")}</Label>
+            <Input
+              value={newAliasAddress}
+              onChange={(e) => setNewAliasAddress(e.target.value)}
+              placeholder={t("aliases.aliasExample")}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={handleCreate}
-              isLoading={createAlias.isPending}
-              isDisabled={!newAliasAddress}
+              disabled={!newAliasAddress || createAlias.isPending}
             >
+              {createAlias.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

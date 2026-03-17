@@ -41,30 +41,49 @@ Agents must never violate the rules below.
 
 ## Architecture
 
-```
-                    ┌──────────────────────────────────────────────────────┐
-                    │                  Docker Compose                      │
-                    │                                                      │
- Port 25 ──────────→│ smtp-inbound ─→ Kafka [mail.inbound] ─→ filter     │
-                    │                                            │         │
- Port 587 ─────────→│ smtp-outbound ←─ Kafka [mail.outbound] ←──┘         │
- Port 465 ─────────→│ (implicit TLS)                             │         │
-                    │      ↑                                     │         │
-                    │      └── Kafka [mail.filtered] ────────────┘         │
-                    │                                            ↓         │
- Port 993 ─────────→│ imap ────────────────────────────→ PostgreSQL       │
-                    │                                            ↑         │
- Port 3000 ────────→│ dashboard (Admin ERP + User Portal)       │         │
-                    │      ↓                                     │         │
- Port 8080 ────────→│ api ──────→ auth ──────────────────────────┘         │
-                    │              │                                        │
-                    │              ├── Local (Argon2)                       │
-                    │              ├── OIDC (Google, Keycloak, GitHub, ...) │
-                    │              ├── SAML (Okta, Entra ID, ADFS, ...)     │
-                    │              └── API Keys (SMTP/IMAP app passwords)  │
-                    │                                                      │
-                    │  Kafka (message pipeline)   Redis (cache + Pub/Sub)  │
-                    └──────────────────────────────────────────────────────┘
+```mermaid
+graph LR
+    subgraph Docker Compose
+        subgraph Mail Pipeline
+            SI[smtp-inbound<br/>:25]
+            F[filter]
+            SO[smtp-outbound<br/>:587 / :465]
+        end
+
+        subgraph Storage
+            PG[(PostgreSQL)]
+            KF[Kafka]
+            RD[Redis<br/>cache + Pub/Sub]
+        end
+
+        subgraph Access
+            IMAP[imap<br/>:993]
+            API[api<br/>:8080]
+            DASH[dashboard<br/>:3000]
+        end
+
+        subgraph Auth
+            AUTH[auth]
+            AUTH --> LOCAL[Local - Argon2]
+            AUTH --> OIDC[OIDC<br/>Google / Keycloak / GitHub]
+            AUTH --> SAML[SAML 2.0 SP<br/>Okta / Entra ID / ADFS]
+            AUTH --> APIKEY[API Keys<br/>SMTP/IMAP app passwords]
+        end
+    end
+
+    SI -- mail.inbound --> KF
+    KF -- mail.inbound --> F
+    F -- mail.filtered --> KF
+    KF -- mail.filtered --> SO
+    KF -- mail.outbound --> SO
+    API -- mail.outbound --> KF
+
+    IMAP --> PG
+    F --> PG
+    SO --> PG
+    AUTH --> PG
+    API --> AUTH
+    DASH --> API
 ```
 
 ## Service List
@@ -353,8 +372,19 @@ ApiKey:
 
 Pipeline pattern executing filters sequentially. Each filter implements the `SpamFilter` Protocol.
 
-```
-Kafka [mail.inbound] → [SPF] → [DKIM] → [DMARC] → [RBL] → [Header] → [Custom...] → score → verdict
+```mermaid
+graph LR
+    KF[Kafka<br/>mail.inbound] --> SPF[SPF]
+    SPF --> DKIM[DKIM]
+    DKIM --> DMARC[DMARC]
+    DMARC --> RBL[RBL]
+    RBL --> HDR[Header]
+    HDR --> CUSTOM[Custom...]
+    CUSTOM --> SCORE[Score]
+    SCORE --> VERDICT{Verdict}
+    VERDICT -->|below threshold| PASS[Pass]
+    VERDICT -->|quarantine zone| QUARANTINE[Quarantine]
+    VERDICT -->|above threshold| SPAM[Spam]
 ```
 
 - Score-based verdict: `spam_threshold`, `quarantine_threshold` (adjustable in dashboard)

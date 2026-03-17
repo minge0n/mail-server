@@ -1,6 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { vanillaExtractPlugin } from "@vanilla-extract/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import path from "path";
 import type { ProxyOptions } from "vite";
 
@@ -34,7 +34,7 @@ function createDebugProxy(target: string, prefix: string): ProxyOptions {
 }
 
 export default defineConfig({
-  plugins: [react(), vanillaExtractPlugin()],
+  plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

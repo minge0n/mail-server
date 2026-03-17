@@ -1,151 +1,88 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertIcon,
-  Badge,
-  Box,
-  Button,
-  Center,
-  Code,
-  FormControl,
-  FormLabel,
-  Heading,
-  HStack,
-  Input,
-  Modal,
-  ModalBody,
-  ModalContent,
-  ModalFooter,
-  ModalHeader,
-  ModalOverlay,
-  Spinner,
-  Tab,
-  TabList,
-  Table,
-  TabPanel,
-  TabPanels,
-  Tabs,
-  Tbody,
-  Td,
-  Text,
-  Textarea,
-  Th,
-  Thead,
-  Tr,
-  useClipboard,
-  useDisclosure,
-  useToast,
-  VStack,
-} from "@chakra-ui/react";
+import { AlertCircle, Download, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type SamlProvider,
   type TestConfigResult,
-  useCreateSamlProvider,
+  downloadSpCertificate,
   useDeleteSamlProvider,
   useImportSamlMetadata,
+  useRegenerateSpCert,
   useSamlProviders,
   useSpMetadata,
   useTestSamlConfig,
   useUpdateSamlProvider,
 } from "@/api/hooks/useSamlProviders";
+import DataTable from "@/components/DataTable";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
+import { useClipboard } from "@/hooks/useClipboard";
+import { toast } from "sonner";
 
 export default function SamlProviders() {
   const { t } = useTranslation();
-  const toast = useToast();
   const { data: providers, isLoading } = useSamlProviders();
-  const createProvider = useCreateSamlProvider();
+
   const updateProvider = useUpdateSamlProvider();
   const deleteProvider = useDeleteSamlProvider();
   const importMetadata = useImportSamlMetadata();
   const testConfig = useTestSamlConfig();
 
   // Create modal state
-  const createModal = useDisclosure();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createSlug, setCreateSlug] = useState("");
-  const [createIdpEntityId, setCreateIdpEntityId] = useState("");
-  const [createIdpSsoUrl, setCreateIdpSsoUrl] = useState("");
-  const [createIdpX509Cert, setCreateIdpX509Cert] = useState("");
-
-  // Import modal state
-  const importModal = useDisclosure();
-  const [importName, setImportName] = useState("");
-  const [importSlug, setImportSlug] = useState("");
-  const [importXml, setImportXml] = useState("");
+  const [createMetadataXml, setCreateMetadataXml] = useState("");
 
   // Delete confirmation
-  const deleteModal = useDisclosure();
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleteTargetName, setDeleteTargetName] = useState("");
 
   // Detail / SP metadata modal
-  const detailModal = useDisclosure();
+  const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestConfigResult | null>(null);
 
   const selectedProvider = providers?.find((p) => p.id === selectedProviderId);
 
   const handleCreate = () => {
-    createProvider.mutate(
+    importMetadata.mutate(
       {
         name: createName,
         slug: createSlug,
-        idp_entity_id: createIdpEntityId,
-        idp_sso_url: createIdpSsoUrl,
-        idp_x509_cert: createIdpX509Cert,
+        metadata_xml: createMetadataXml,
       },
       {
         onSuccess: () => {
-          toast({
-            title: t("admin.saml.created"),
-            status: "success",
-            duration: 3000,
-          });
-          createModal.onClose();
+          toast.success(t("admin.saml.created"));
+          setIsCreateOpen(false);
           setCreateName("");
           setCreateSlug("");
-          setCreateIdpEntityId("");
-          setCreateIdpSsoUrl("");
-          setCreateIdpX509Cert("");
+          setCreateMetadataXml("");
         },
         onError: (err: any) => {
-          toast({
-            title: err.response?.data?.detail || t("common.error"),
-            status: "error",
-            duration: 5000,
-          });
-        },
-      },
-    );
-  };
-
-  const handleImport = () => {
-    importMetadata.mutate(
-      {
-        name: importName,
-        slug: importSlug,
-        metadata_xml: importXml,
-      },
-      {
-        onSuccess: () => {
-          toast({
-            title: t("admin.saml.imported"),
-            status: "success",
-            duration: 3000,
-          });
-          importModal.onClose();
-          setImportName("");
-          setImportSlug("");
-          setImportXml("");
-        },
-        onError: (err: any) => {
-          toast({
-            title: err.response?.data?.detail || t("common.error"),
-            status: "error",
-            duration: 5000,
-          });
+          toast.error(err.response?.data?.detail || t("common.error"));
         },
       },
     );
@@ -154,21 +91,17 @@ export default function SamlProviders() {
   const confirmDelete = (provider: SamlProvider) => {
     setDeleteTargetId(provider.id);
     setDeleteTargetName(provider.name);
-    deleteModal.onOpen();
+    setIsDeleteOpen(true);
   };
 
   const handleDelete = () => {
     if (deleteTargetId) {
       deleteProvider.mutate(deleteTargetId, {
         onSuccess: () => {
-          toast({
-            title: t("admin.saml.deleted"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("admin.saml.deleted"));
         },
         onSettled: () => {
-          deleteModal.onClose();
+          setIsDeleteOpen(false);
           setDeleteTargetId(null);
         },
       });
@@ -180,11 +113,7 @@ export default function SamlProviders() {
       { id: provider.id, is_active: !provider.is_active },
       {
         onSuccess: () => {
-          toast({
-            title: t("admin.saml.updated"),
-            status: "success",
-            duration: 3000,
-          });
+          toast.success(t("admin.saml.updated"));
         },
       },
     );
@@ -193,7 +122,7 @@ export default function SamlProviders() {
   const openDetail = (provider: SamlProvider) => {
     setSelectedProviderId(provider.id);
     setTestResult(null);
-    detailModal.onOpen();
+    setIsDetailOpen(true);
   };
 
   const handleTestConfig = () => {
@@ -203,11 +132,7 @@ export default function SamlProviders() {
           setTestResult(result);
         },
         onError: (err: any) => {
-          toast({
-            title: err.response?.data?.detail || t("common.error"),
-            status: "error",
-            duration: 5000,
-          });
+          toast.error(err.response?.data?.detail || t("common.error"));
         },
       });
     }
@@ -215,432 +140,464 @@ export default function SamlProviders() {
 
   if (isLoading) {
     return (
-      <Center py={10}>
-        <Spinner size="lg" />
-      </Center>
+      <div className="flex items-center justify-center py-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
     );
   }
 
   return (
-    <Box>
-      <HStack justify="space-between" mb={4}>
-        <Heading size="lg">{t("admin.saml.title")}</Heading>
-        <HStack>
-          <Button colorScheme="blue" variant="outline" onClick={importModal.onOpen}>
-            {t("admin.saml.importMetadata")}
-          </Button>
-          <Button colorScheme="brand" onClick={createModal.onOpen}>
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <h1 className="text-xl font-bold">{t("admin.saml.title")}</h1>
+        <div className="flex items-center gap-2">
+          <Button size="sm" onClick={() => setIsCreateOpen(true)}>
             {t("admin.saml.create")}
           </Button>
-        </HStack>
-      </HStack>
+        </div>
+      </div>
 
       {/* Provider list */}
-      <Box bg="white" borderRadius="md" boxShadow="sm" overflowX="auto">
-        <Table>
-          <Thead>
-            <Tr>
-              <Th>{t("admin.saml.name")}</Th>
-              <Th>{t("admin.saml.slug")}</Th>
-              <Th>{t("admin.saml.idpEntityId")}</Th>
-              <Th>{t("admin.saml.status")}</Th>
-              <Th>{t("admin.saml.actions")}</Th>
-            </Tr>
-          </Thead>
-          <Tbody>
+      <DataTable>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("admin.saml.name")}</TableHead>
+              <TableHead>{t("admin.saml.slug")}</TableHead>
+              <TableHead>{t("admin.saml.idpEntityId")}</TableHead>
+              <TableHead>{t("admin.saml.status")}</TableHead>
+              <TableHead>{t("admin.saml.actions")}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {providers?.length === 0 && (
-              <Tr>
-                <Td colSpan={5} textAlign="center" color="gray.500" py={8}>
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
                   {t("admin.saml.noProviders")}
-                </Td>
-              </Tr>
+                </TableCell>
+              </TableRow>
             )}
             {providers?.map((provider) => (
-              <Tr key={provider.id}>
-                <Td fontWeight="medium" fontSize="sm">
+              <TableRow key={provider.id}>
+                <TableCell className="font-medium text-sm">
                   {provider.name}
-                </Td>
-                <Td>
-                  <Code fontSize="xs">{provider.slug}</Code>
-                </Td>
-                <Td fontSize="xs" maxW="250px" isTruncated>
+                </TableCell>
+                <TableCell>
+                  <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">{provider.slug}</code>
+                </TableCell>
+                <TableCell className="text-xs max-w-[250px] truncate">
                   {provider.idp_entity_id}
-                </Td>
-                <Td>
-                  <Badge colorScheme={provider.is_active ? "green" : "gray"} fontSize="2xs">
+                </TableCell>
+                <TableCell>
+                  <Badge variant="outline" className={`${provider.is_active ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"} text-[10px]`}>
                     {provider.is_active ? t("admin.saml.active") : t("admin.saml.inactive")}
                   </Badge>
-                </Td>
-                <Td>
-                  <HStack spacing={2}>
-                    <Button size="xs" variant="outline" onClick={() => openDetail(provider)}>
+                </TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="outline" onClick={() => openDetail(provider)}>
                       {t("admin.saml.detail")}
                     </Button>
                     <Button
-                      size="xs"
+                      size="sm"
                       variant="outline"
                       onClick={() => handleToggleActive(provider)}
                     >
                       {provider.is_active ? t("admin.saml.deactivate") : t("admin.saml.activate")}
                     </Button>
                     <Button
-                      size="xs"
+                      size="sm"
                       variant="outline"
-                      colorScheme="red"
+                      className=""
                       onClick={() => confirmDelete(provider)}
                     >
                       {t("common.delete")}
                     </Button>
-                  </HStack>
-                </Td>
-              </Tr>
+                  </div>
+                </TableCell>
+              </TableRow>
             ))}
-          </Tbody>
-        </Table>
-      </Box>
+          </TableBody>
+      </DataTable>
 
       {/* Create modal */}
-      <Modal isOpen={createModal.isOpen} onClose={createModal.onClose} size="lg">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("admin.saml.create")}</ModalHeader>
-          <ModalBody>
-            <VStack spacing={3} align="stretch">
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.name")}</FormLabel>
-                <Input
-                  value={createName}
-                  onChange={(e) => setCreateName(e.target.value)}
-                  placeholder="Okta Production"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.slug")}</FormLabel>
-                <Input
-                  value={createSlug}
-                  onChange={(e) => setCreateSlug(e.target.value)}
-                  placeholder="okta-prod"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.idpEntityId")}</FormLabel>
-                <Input
-                  value={createIdpEntityId}
-                  onChange={(e) => setCreateIdpEntityId(e.target.value)}
-                  placeholder="https://idp.example.com/entity"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.idpSsoUrl")}</FormLabel>
-                <Input
-                  value={createIdpSsoUrl}
-                  onChange={(e) => setCreateIdpSsoUrl(e.target.value)}
-                  placeholder="https://idp.example.com/sso"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.idpX509Cert")}</FormLabel>
-                <Textarea
-                  value={createIdpX509Cert}
-                  onChange={(e) => setCreateIdpX509Cert(e.target.value)}
-                  placeholder="MIIDp..."
-                  rows={4}
-                  fontFamily="mono"
-                  fontSize="xs"
-                />
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={createModal.onClose}>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("admin.saml.create")}</DialogTitle>
+            <DialogDescription>{t("admin.saml.createDesc")}</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="space-y-1.5">
+              <Label>
+                {t("admin.saml.name")} <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                value={createName}
+                onChange={(e) => setCreateName(e.target.value)}
+                placeholder="Okta Production"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("admin.saml.slug")} <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                value={createSlug}
+                onChange={(e) => setCreateSlug(e.target.value)}
+                placeholder="okta-prod"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>
+                {t("admin.saml.metadataXml")} <span className="text-destructive">*</span>
+              </Label>
+              <p className="text-xs text-muted-foreground">{t("admin.saml.metadataXmlHelp")}</p>
+              <Textarea
+                value={createMetadataXml}
+                onChange={(e) => setCreateMetadataXml(e.target.value)}
+                placeholder="<md:EntityDescriptor ...>"
+                rows={6}
+                className="font-mono text-xs"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsCreateOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
+              size="sm"
               onClick={handleCreate}
-              isLoading={createProvider.isPending}
-              isDisabled={
+              disabled={
+                importMetadata.isPending ||
                 !createName ||
                 !createSlug ||
-                !createIdpEntityId ||
-                !createIdpSsoUrl ||
-                !createIdpX509Cert
+                !createMetadataXml
               }
             >
+              {importMetadata.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.create")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      {/* Import metadata modal */}
-      <Modal isOpen={importModal.isOpen} onClose={importModal.onClose} size="lg">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("admin.saml.importMetadata")}</ModalHeader>
-          <ModalBody>
-            <VStack spacing={3} align="stretch">
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.name")}</FormLabel>
-                <Input
-                  value={importName}
-                  onChange={(e) => setImportName(e.target.value)}
-                  placeholder="Okta Production"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.slug")}</FormLabel>
-                <Input
-                  value={importSlug}
-                  onChange={(e) => setImportSlug(e.target.value)}
-                  placeholder="okta-prod"
-                />
-              </FormControl>
-              <FormControl isRequired>
-                <FormLabel>{t("admin.saml.metadataXml")}</FormLabel>
-                <Textarea
-                  value={importXml}
-                  onChange={(e) => setImportXml(e.target.value)}
-                  placeholder="<?xml version=..."
-                  rows={10}
-                  fontFamily="mono"
-                  fontSize="xs"
-                />
-              </FormControl>
-            </VStack>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={importModal.onClose}>
+      {/* Delete confirmation */}
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("common.delete")}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">{t("admin.saml.deleteConfirm", { name: deleteTargetName })}</p>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setIsDeleteOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
-              colorScheme="brand"
-              onClick={handleImport}
-              isLoading={importMetadata.isPending}
-              isDisabled={!importName || !importSlug || !importXml}
+              size="sm"
+              variant="destructive"
+              onClick={handleDelete}
+              disabled={deleteProvider.isPending}
             >
-              {t("admin.saml.importBtn")}
-            </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-
-      {/* Delete confirmation */}
-      <Modal isOpen={deleteModal.isOpen} onClose={deleteModal.onClose} isCentered size="sm">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{t("common.delete")}</ModalHeader>
-          <ModalBody>
-            <Text fontSize="sm">{t("admin.saml.deleteConfirm", { name: deleteTargetName })}</Text>
-          </ModalBody>
-          <ModalFooter>
-            <Button mr={2} onClick={deleteModal.onClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button colorScheme="red" onClick={handleDelete} isLoading={deleteProvider.isPending}>
+              {deleteProvider.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               {t("common.delete")}
             </Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Detail / Test Config modal */}
-      <Modal isOpen={detailModal.isOpen} onClose={detailModal.onClose} size="xl">
-        <ModalOverlay />
-        <ModalContent>
-          <ModalHeader>{selectedProvider?.name ?? t("admin.saml.detail")}</ModalHeader>
-          <ModalBody>
-            {selectedProvider && (
-              <Tabs>
-                <TabList>
-                  <Tab>{t("admin.saml.tabGeneral")}</Tab>
-                  <Tab>{t("admin.saml.tabSpMetadata")}</Tab>
-                  <Tab>{t("admin.saml.tabTest")}</Tab>
-                </TabList>
-                <TabPanels>
-                  {/* General tab */}
-                  <TabPanel>
-                    <VStack align="stretch" spacing={2} fontSize="sm">
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.slug")}:
-                        </Text>
-                        <Code>{selectedProvider.slug}</Code>
-                      </HStack>
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.idpEntityId")}:
-                        </Text>
-                        <Text wordBreak="break-all">{selectedProvider.idp_entity_id}</Text>
-                      </HStack>
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.idpSsoUrl")}:
-                        </Text>
-                        <Text wordBreak="break-all">{selectedProvider.idp_sso_url}</Text>
-                      </HStack>
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.wantAssertionsSigned")}:
-                        </Text>
-                        <Badge
-                          colorScheme={selectedProvider.want_assertions_signed ? "green" : "gray"}
-                        >
-                          {selectedProvider.want_assertions_signed ? "Yes" : "No"}
-                        </Badge>
-                      </HStack>
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.authnRequestsSigned")}:
-                        </Text>
-                        <Badge
-                          colorScheme={selectedProvider.authn_requests_signed ? "green" : "gray"}
-                        >
-                          {selectedProvider.authn_requests_signed ? "Yes" : "No"}
-                        </Badge>
-                      </HStack>
-                      <HStack>
-                        <Text fontWeight="bold" minW="140px">
-                          {t("admin.saml.hasSpPrivateKey")}:
-                        </Text>
-                        <Badge colorScheme={selectedProvider.has_sp_private_key ? "green" : "gray"}>
-                          {selectedProvider.has_sp_private_key ? "Yes" : "No"}
-                        </Badge>
-                      </HStack>
-                    </VStack>
-                  </TabPanel>
+      <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{selectedProvider?.name ?? t("admin.saml.detail")}</DialogTitle>
+          </DialogHeader>
+          {selectedProvider && (
+            <Tabs defaultValue="general">
+              <TabsList>
+                <TabsTrigger value="general">{t("admin.saml.tabGeneral")}</TabsTrigger>
+                <TabsTrigger value="spMetadata">{t("admin.saml.tabSpMetadata")}</TabsTrigger>
+                <TabsTrigger value="test">{t("admin.saml.tabTest")}</TabsTrigger>
+              </TabsList>
 
-                  {/* SP Metadata tab */}
-                  <TabPanel>
-                    <SpMetadataPanel providerId={selectedProvider.id} />
-                  </TabPanel>
+              {/* General tab */}
+              <TabsContent value="general" className="pt-2">
+                <div className="flex flex-col gap-2 text-sm">
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.slug")}:
+                    </span>
+                    <code className="rounded bg-muted px-1 py-0.5 text-xs font-mono">{selectedProvider.slug}</code>
+                  </div>
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.idpEntityId")}:
+                    </span>
+                    <span className="break-all">{selectedProvider.idp_entity_id}</span>
+                  </div>
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.idpSsoUrl")}:
+                    </span>
+                    <span className="break-all">{selectedProvider.idp_sso_url}</span>
+                  </div>
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.wantAssertionsSigned")}:
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={selectedProvider.want_assertions_signed ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}
+                    >
+                      {selectedProvider.want_assertions_signed ? t("common.yes") : t("common.no")}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.authnRequestsSigned")}:
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className={selectedProvider.authn_requests_signed ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}
+                    >
+                      {selectedProvider.authn_requests_signed ? t("common.yes") : t("common.no")}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center">
+                    <span className="font-bold min-w-[140px]">
+                      {t("admin.saml.hasSpPrivateKey")}:
+                    </span>
+                    <Badge variant="outline" className={selectedProvider.has_sp_private_key ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}>
+                      {selectedProvider.has_sp_private_key ? t("common.yes") : t("common.no")}
+                    </Badge>
+                  </div>
+                </div>
+              </TabsContent>
 
-                  {/* Test config tab */}
-                  <TabPanel>
-                    <VStack align="stretch" spacing={3}>
-                      <Button
-                        colorScheme="blue"
-                        onClick={handleTestConfig}
-                        isLoading={testConfig.isPending}
-                        alignSelf="flex-start"
+              {/* SP Metadata tab */}
+              <TabsContent value="spMetadata" className="pt-2">
+                <SpMetadataPanel provider={selectedProvider} />
+              </TabsContent>
+
+              {/* Test config tab */}
+              <TabsContent value="test" className="pt-2">
+                <div className="flex flex-col gap-3">
+                  <Button
+                    size="sm"
+                    onClick={handleTestConfig}
+                    disabled={testConfig.isPending}
+                    className="self-start"
+                  >
+                    {testConfig.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {t("admin.saml.runTest")}
+                  </Button>
+
+                  {testResult && (
+                    <div>
+                      <Alert
+                        variant={testResult.valid ? "default" : "destructive"}
+                        className="mb-3"
                       >
-                        {t("admin.saml.runTest")}
-                      </Button>
+                        {!testResult.valid && <AlertCircle className="h-4 w-4" />}
+                        <AlertDescription>
+                          {testResult.valid
+                            ? t("admin.saml.testValid")
+                            : t("admin.saml.testInvalid")}
+                        </AlertDescription>
+                      </Alert>
 
-                      {testResult && (
-                        <Box>
-                          <Alert
-                            status={testResult.valid ? "success" : "error"}
-                            borderRadius="md"
-                            mb={3}
-                          >
-                            <AlertIcon />
-                            <AlertDescription>
-                              {testResult.valid
-                                ? t("admin.saml.testValid")
-                                : t("admin.saml.testInvalid")}
-                            </AlertDescription>
-                          </Alert>
-
-                          {testResult.errors.length > 0 && (
-                            <Box mb={2}>
-                              <Text fontWeight="bold" color="red.600" mb={1}>
-                                {t("admin.saml.errors")}:
-                              </Text>
-                              {testResult.errors.map((err, i) => (
-                                <Text key={i} fontSize="sm" color="red.600" pl={2}>
-                                  - {err}
-                                </Text>
-                              ))}
-                            </Box>
-                          )}
-
-                          {testResult.warnings.length > 0 && (
-                            <Box>
-                              <Text fontWeight="bold" color="orange.600" mb={1}>
-                                {t("admin.saml.warnings")}:
-                              </Text>
-                              {testResult.warnings.map((w, i) => (
-                                <Text key={i} fontSize="sm" color="orange.600" pl={2}>
-                                  - {w}
-                                </Text>
-                              ))}
-                            </Box>
-                          )}
-                        </Box>
+                      {testResult.errors.length > 0 && (
+                        <div className="mb-2">
+                          <p className="font-bold text-red-600 mb-1">
+                          {t("admin.saml.errors")}:
+                        </p>
+                        {testResult.errors.map((err, i) => (
+                            <p key={i} className="text-sm text-destructive pl-2">
+                              - {err}
+                            </p>
+                        ))}
+                        </div>
                       )}
-                    </VStack>
-                  </TabPanel>
-                </TabPanels>
-              </Tabs>
-            )}
-          </ModalBody>
-          <ModalFooter>
-            <Button onClick={detailModal.onClose}>{t("common.close")}</Button>
-          </ModalFooter>
-        </ModalContent>
-      </Modal>
-    </Box>
+
+                      {testResult.warnings.length > 0 && (
+                        <div>
+                          <p className="font-bold text-orange-600 mb-1">
+                          {t("admin.saml.warnings")}:
+                        </p>
+                        {testResult.warnings.map((w, i) => (
+                            <p key={i} className="text-sm text-orange-500 pl-2">
+                              - {w}
+                            </p>
+                        ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </TabsContent>
+            </Tabs>
+          )}
+          <DialogFooter>
+            <Button size="sm" variant="outline" onClick={() => setIsDetailOpen(false)}>{t("common.close")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
 
 /** Sub-component for displaying SP metadata */
-function SpMetadataPanel({ providerId }: { providerId: string }) {
+function SpMetadataPanel({ provider }: { provider: SamlProvider }) {
   const { t } = useTranslation();
-  const { data: spMeta, isLoading } = useSpMetadata(providerId);
+  const { data: spMeta, isLoading } = useSpMetadata(provider.id);
   const { hasCopied, onCopy } = useClipboard(spMeta?.metadata_xml ?? "");
+  const regenerateCert = useRegenerateSpCert();
+  const [isRegenerateConfirmOpen, setIsRegenerateConfirmOpen] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+
+  const handleDownload = async () => {
+    setIsDownloading(true);
+    try {
+      await downloadSpCertificate(provider.id, provider.slug);
+    } catch (err: any) {
+      toast.error(err.response?.data?.detail || t("common.error"));
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
+  const handleRegenerate = () => {
+    regenerateCert.mutate(provider.id, {
+      onSuccess: () => {
+        toast.success(t("admin.saml.regenerated"));
+        setIsRegenerateConfirmOpen(false);
+      },
+      onError: (err: any) => {
+        toast.error(err.response?.data?.detail || t("common.error"));
+      },
+    });
+  };
 
   if (isLoading) {
     return (
-      <Center py={4}>
-        <Spinner />
-      </Center>
+      <div className="flex items-center justify-center py-4">
+        <Loader2 className="h-4 w-4 animate-spin" />
+      </div>
     );
   }
 
   if (!spMeta) {
     return (
-      <Text color="gray.500" fontSize="sm">
+      <p className="text-muted-foreground text-sm">
         {t("admin.saml.noSpMetadata")}
-      </Text>
+      </p>
     );
   }
 
   return (
-    <VStack align="stretch" spacing={3}>
-      <HStack fontSize="sm">
-        <Text fontWeight="bold" minW="100px">
-          Entity ID:
-        </Text>
-        <Text wordBreak="break-all">{spMeta.entity_id}</Text>
-      </HStack>
-      <HStack fontSize="sm">
-        <Text fontWeight="bold" minW="100px">
-          ACS URL:
-        </Text>
-        <Text wordBreak="break-all">{spMeta.acs_url || "Not configured"}</Text>
-      </HStack>
-      <Box>
-        <HStack justify="space-between" mb={1}>
-          <Text fontWeight="bold" fontSize="sm">
+    <div className="flex flex-col gap-3">
+      {/* SP Certificate section */}
+      <div className="rounded-md border p-3">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4" />
+            <span className="font-bold text-sm">{t("admin.saml.spCertificate")}</span>
+          </div>
+          <Badge
+            variant="outline"
+            className={`text-[10px] ${provider.sp_x509_cert ? "border-emerald-600/30 bg-emerald-500/10 text-emerald-600" : "text-muted-foreground"}`}
+          >
+            {provider.sp_x509_cert
+              ? t("admin.saml.spCertConfigured")
+              : t("admin.saml.spCertNotConfigured")}
+          </Badge>
+        </div>
+        <p className="text-xs text-muted-foreground mb-3">
+          {t("admin.saml.downloadHelp")}
+        </p>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleDownload}
+            disabled={!provider.sp_x509_cert || isDownloading}
+          >
+            {isDownloading ? (
+              <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+            ) : (
+              <Download className="mr-2 h-3 w-3" />
+            )}
+            {t("admin.saml.downloadCert")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => setIsRegenerateConfirmOpen(true)}
+          >
+            <RefreshCw className="mr-2 h-3 w-3" />
+            {t("admin.saml.regenerateCert")}
+          </Button>
+        </div>
+      </div>
+
+      {/* Regenerate confirmation dialog */}
+      <Dialog open={isRegenerateConfirmOpen} onOpenChange={setIsRegenerateConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("admin.saml.regenerateCert")}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm">{t("admin.saml.regenerateConfirm")}</p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsRegenerateConfirmOpen(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={handleRegenerate}
+              disabled={regenerateCert.isPending}
+            >
+              {regenerateCert.isPending && (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              )}
+              {t("admin.saml.regenerateCert")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Existing SP metadata fields */}
+      <div className="flex items-center text-sm">
+        <span className="font-bold min-w-[100px]">
+          {t("admin.saml.spEntityId")}:
+        </span>
+        <span className="break-all">{spMeta.entity_id}</span>
+      </div>
+      <div className="flex items-center text-sm">
+        <span className="font-bold min-w-[100px]">
+          {t("admin.saml.spAcsUrl")}:
+        </span>
+        <span className="break-all">{spMeta.acs_url || t("common.notConfigured")}</span>
+      </div>
+      <div>
+        <div className="flex items-center justify-between mb-1">
+          <span className="font-bold text-sm">
             {t("admin.saml.spMetadataXml")}:
-          </Text>
-          <Button size="xs" onClick={onCopy}>
+          </span>
+          <Button size="sm" variant="outline" onClick={onCopy}>
             {hasCopied ? t("profile.copied") : t("profile.copyKey")}
           </Button>
-        </HStack>
-        <Code
-          display="block"
-          whiteSpace="pre"
-          p={3}
-          fontSize="xs"
-          overflowX="auto"
-          maxH="300px"
-          borderRadius="md"
+        </div>
+        <code
+          className="block rounded bg-muted p-3 text-xs font-mono overflow-x-auto max-h-[300px] whitespace-pre"
         >
           {spMeta.metadata_xml}
-        </Code>
-      </Box>
-    </VStack>
+        </code>
+      </div>
+    </div>
   );
 }
